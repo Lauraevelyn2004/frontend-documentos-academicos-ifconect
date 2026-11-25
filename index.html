@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IF Conect — Solicitação de Documentos Acadêmicos</title>
+  <link rel="icon" type="image/png" href="imagem/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TELA PÚBLICA DE VALIDAÇÃO (ABERTA AO ESCANEAR O QR CODE) -->
+  <section id="publicVerifyScreen" class="auth-screen hidden" aria-label="Validação pública de documento">
+    <div class="auth-card verify-card">
+      <div class="auth-brand">
+        <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-verify" />
+      </div>
+      <h1>Autenticação de documento</h1>
+      <p class="caption">Conferência eletrônica via QR Code — IFSULDEMINAS Campus Machado</p>
+      <div id="publicVerifyContent" class="validation-result"></div>
+      <button id="goToLoginFromVerifyBtn" class="btn btn-primary btn-full" type="button">Ir para o login do portal</button>
+    </div>
+  </section>
+
+  <!-- TELA SEPARADA DE LOGIN (SOMENTE CPF E SENHA) -->
+  <section id="loginScreen" class="auth-screen" aria-label="Acesso ao IF Conect">
+    <div class="auth-layout">
+      <div class="auth-showcase">
+        <div class="brand">
+          <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-login" />
+        </div>
+
+        <div class="auth-copy">
+          <span class="banner-eyebrow">IFSULDEMINAS · CAMPUS MACHADO</span>
+          <h1>Solicitação de documentos acadêmicos</h1>
+        </div>
+
+     
+        <!-- Autenticação pública sem necessidade de login -->
+        <div class="login-verify-box">
+          <div class="login-verify-head">
+            <h3>Autenticar documento</h3>
+            <p class="caption">Não precisa de login. Digite o código impresso no rodapé da declaração.</p>
+          </div>
+
+          <div id="loginQrNotice" class="qr-notice hidden">
+            QR Code lido. Digite o código impresso no documento abaixo para confirmar a autenticidade.
+          </div>
+
+          <form id="loginVerifyForm" class="login-verify-form" novalidate>
+            <div class="login-verify-row">
+              <input
+                id="loginVerifyCode"
+                type="text"
+                placeholder="código de autenticação"
+                maxlength="12"
+                autocomplete="off"
+                aria-label="Código de autenticação do documento"
+                required
+              />
+              <button type="submit" class="btn btn-primary">Verificar</button>
+            </div>
+          </form>
+
+          <div id="loginVerifyResult" class="validation-result hidden" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="auth-card">
+        <div>
+          <h2>Entrar no sistema</h2>
+          <p class="caption">Acesse com seu CPF e senha institucional</p>
+        </div>
+
+        <form id="loginScreenForm" class="auth-form" novalidate>
+          <div class="form-group">
+            <label for="loginCpf">CPF</label>
+            <input
+              id="loginCpf"
+              type="text"
+              inputmode="numeric"
+              placeholder="000.000.000-00"
+              maxlength="14"
+              autocomplete="username"
+              required
+            />
+          </div>
+
+          <div class="form-group">
+            <label for="loginPassword">Senha</label>
+            <input
+              id="loginPassword"
+              type="password"
+              placeholder="Digite sua senha"
+              autocomplete="current-password"
+              required
+            />
+          </div>
+
+          <div id="loginErrorBox" class="validation-alert hidden" role="alert"></div>
+
+          <button class="btn btn-primary btn-full" type="submit">Entrar no sistema</button>
+        </form>
+
+        <div class="auth-divider">
+          <span>Contas de teste para demonstração</span>
+        </div>
+
+        <div class="demo-buttons">
+          <button type="button" class="btn btn-secondary btn-sm" data-demo="student">Estudante</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-demo="staff">Secretaria</button>
+          <button type="button" class="btn btn-secondary btn-sm" data-demo="both">Aluno + Servidor</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TELA INTERMEDIÁRIA: ESCOLHA DE PERFIL (QUANDO O CPF TEM MAIS DE UM VÍNCULO) -->
+  <section id="profileSelectScreen" class="auth-screen hidden" aria-label="Escolher perfil de acesso">
+    <div class="auth-card profile-select-card">
+      <div class="auth-brand">
+        <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-verify" />
+      </div>
+      <div>
+        <h1 id="profileSelectGreeting">Escolha seu perfil de acesso</h1>
+        <p class="caption">Seu CPF possui mais de um vínculo ativo no IF Conect. Selecione como deseja entrar agora:</p>
+      </div>
+
+      <div id="profileOptionsList" class="profile-options-grid"></div>
+
+      <button id="backToLoginBtn" class="btn btn-secondary btn-full" type="button">Voltar para o login</button>
+    </div>
+  </section>
+
+  <!-- SISTEMA PRINCIPAL -->
+  <div id="appShell" class="app-shell hidden">
+    <div id="sidebarOverlay" class="sidebar-overlay" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Navegação principal">
+      <div class="sidebar-header">
+        <div class="brand">
+          <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-sidebar" />
+        </div>
+        <button id="closeMenuBtn" class="icon-btn mobile-only" type="button" aria-label="Fechar menu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="area-badge" id="areaBadge">ÁREA DO ESTUDANTE</div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" type="button" data-view="inicio">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+          <span>Início</span>
+        </button>
+        <button class="nav-item" type="button" data-view="solicitar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M12 18v-6M9 15h6"/></svg>
+          <span>Solicitar documento</span>
+        </button>
+        <button class="nav-item" type="button" data-view="pedidos">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Acompanhar pedidos</span>
+        </button>
+        <button class="nav-item" type="button" data-view="historico">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/></svg>
+          <span>Histórico e QR Code</span>
+        </button>
+        <button class="nav-item" type="button" data-view="secretaria">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3h18v18H3zM9 3v18M3 9h18"/></svg>
+          <span>Painel da secretaria</span>
+        </button>
+        <button class="nav-item" type="button" data-view="atendimento">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span>Dúvidas frequentes</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="support-box">
+          <span class="support-title">Precisa de ajuda?</span>
+          <button id="helpShortcutBtn" class="link-subtle" type="button">Abrir dúvidas ou contato da secretaria</button>
+        </div>
+
+        <div class="user-card">
+          <div class="user-avatar" id="userAvatar">US</div>
+          <div class="user-meta">
+            <strong id="userName">Usuário</strong>
+            <span id="userCode">000000</span>
+          </div>
+          <button id="logoutBtn" class="logout-btn" type="button" title="Sair e voltar para o login">Sair</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="main-wrapper">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="openMenuBtn" class="icon-btn mobile-only" type="button" aria-label="Abrir menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div>
+            <p class="topbar-section" id="topbarTitle">Início</p>
+            <span class="topbar-date" id="topbarDate">Quarta-feira, 25 de novembro de 2026</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="switchProfileBtn" class="btn btn-secondary hidden" type="button">Trocar perfil</button>
+          <button id="topLogoutBtn" class="btn btn-secondary" type="button">Trocar conta</button>
+          <button id="quickRequestBtn" class="btn btn-primary" type="button">Nova solicitação</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- TELA 1: INÍCIO -->
+        <section id="view-inicio" class="view active">
+          <div class="welcome-banner">
+            <div>
+              <span class="banner-eyebrow">2026 · NOVEMBRO · DOCUMENTOS ACADÊMICOS</span>
+              <h1 id="welcomeHeading">Olá!</h1>
+              <p>Solicite documentos oficiais com emissão imediata e QR Code válido, acompanhe o andamento em tempo real e receba avisos por e-mail sem precisar ir ao campus.</p>
+            </div>
+            <div class="banner-actions">
+              <button class="btn btn-mint" type="button" data-jump="solicitar">Solicitar documento</button>
+              <button class="btn btn-outline-light" type="button" data-jump="atendimento">Tirar dúvida</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid" id="homeKpis"></div>
+
+          <div class="home-main-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Notificações</h2>
+                  <p class="caption">Atualizações enviadas por e-mail a cada mudança de status</p>
+                </div>
+                <button id="markReadBtn" class="btn-link" type="button">Marcar como lidas</button>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Notificação</th>
+                      <th>Categoria</th>
+                      <th>Data</th>
+                    </tr>
+                  </thead>
+                  <tbody id="notificationsTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Calendário de prazos</h2>
+                  <p class="caption">Novembro de 2026 · Semestre 2026.2</p>
+                </div>
+              </div>
+              <div class="calendar-weekdays">
+                <span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span>
+              </div>
+              <div id="calendarGrid" class="calendar-grid"></div>
+              <div class="calendar-legend">
+                <span><i class="dot dot-today"></i>Hoje</span>
+                <span><i class="dot dot-deadline"></i>Prazo de documento</span>
+              </div>
+            </article>
+          </div>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Fluxo do atendimento digital</h2>
+                <p class="caption">Etapas do pedido da solicitação até a disponibilização final</p>
+              </div>
+            </div>
+            <ol class="horizontal-flow">
+              <li><strong>1. Aluno solicita</strong><span>Escolha do documento com dados preenchidos automaticamente.</span></li>
+              <li><strong>2. Sistema recebe</strong><span>Protocolo aberto na hora com cálculo do prazo.</span></li>
+              <li><strong>3. Dados validados</strong><span>Conferência de informações para evitar retrabalho.</span></li>
+              <li><strong>4. Secretaria processa</strong><span>Apenas para documentos que exigem análise manual.</span></li>
+              <li><strong>5. Documento gerado</strong><span>Emissão padronizada com chave única e QR Code.</span></li>
+              <li><strong>6. Disponibilizado</strong><span>Aviso automático por e-mail e liberação no portal.</span></li>
+              <li><strong>7. Finalizada</strong><span>Salvo no histórico para baixar novamente quando precisar.</span></li>
+            </ol>
+          </article>
+        </section>
+
+        <!-- TELA 2: SOLICITAR DOCUMENTO -->
+        <section id="view-solicitar" class="view">
+          <div class="section-head">
+            <h1>Solicitar documento acadêmico</h1>
+            <p class="lead">Os dados do seu cadastro já entram preenchidos automaticamente para evitar erros e retrabalho.</p>
+          </div>
+
+          <div class="two-col-grid">
+            <form id="requestForm" class="card" novalidate>
+              <h2>Dados do pedido</h2>
+
+              <div class="auto-box">
+                <div class="auto-box-header">
+                  <span class="badge-green">Preenchimento automático</span>
+                  <span class="caption">Dados da conta conectada</span>
+                </div>
+                <div class="auto-grid">
+                  <div>
+                    <span class="field-label">Solicitante</span>
+                    <strong id="autoName">-</strong>
+                  </div>
+                  <div>
+                    <span class="field-label">Matrícula / Registro</span>
+                    <strong id="autoCode">-</strong>
+                  </div>
+                  <div>
+                    <span class="field-label">Curso / Perfil</span>
+                    <strong id="autoProfile">-</strong>
+                  </div>
+                  <div>
+                    <span class="field-label">CPF</span>
+                    <strong id="autoCpf">-</strong>
+                  </div>
+                  <div class="auto-full-row">
+                    <span class="field-label">E-mail para notificações</span>
+                    <strong id="autoEmail" class="email-value">-</strong>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="docType">Tipo de documento</label>
+                <select id="docType" required>
+                  <option value="">Selecione um documento...</option>
+                  <option value="Declaração de Matrícula" data-mode="instant" data-days="0">Declaração de Matrícula (Emissão imediata)</option>
+                  <option value="Declaração de Duração e Integralização do Curso" data-mode="instant" data-days="0">Declaração de Duração e Integralização do Curso (Emissão imediata)</option>
+                  <option value="Atestado de Frequência" data-mode="instant" data-days="0">Atestado de Frequência (Emissão imediata)</option>
+                  <option value="Comprovante de Matrícula" data-mode="instant" data-days="0">Comprovante de Matrícula (Emissão imediata)</option>
+                  <option value="Comprovante de Situação do Aluno" data-mode="instant" data-days="0">Comprovante de Situação do Aluno (Emissão imediata)</option>
+                  <option value="Histórico Escolar para Simples Conferência" data-mode="instant" data-days="0">Histórico Escolar para Simples Conferência (Emissão imediata)</option>
+                  <option value="Declaração para Estágio" data-mode="manual" data-days="2">Declaração para Estágio (Secretaria · até 2 dias úteis)</option>
+                  <option value="Histórico Escolar Final" data-mode="manual" data-days="5">Histórico Escolar Final (Secretaria · até 5 dias úteis)</option>
+                  <option value="Ementa de Disciplinas" data-mode="manual" data-days="4">Ementa de Disciplinas (Secretaria · até 4 dias úteis)</option>
+                  <option value="Certificado / Diploma Digital" data-mode="manual" data-days="10">Certificado / Diploma Digital (Validação · até 10 dias úteis)</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="docPurpose">Finalidade / Destinatário</label>
+                <select id="docPurpose" required>
+                  <option value="">Selecione a finalidade...</option>
+                  <option value="Uso pessoal do estudante ou egresso">Uso pessoal do estudante ou egresso</option>
+                  <option value="Empresa de estágio ou trabalho">Apresentação em empresa de estágio ou trabalho</option>
+                  <option value="Outra instituição de ensino">Transferência ou ingresso em outra instituição de ensino</option>
+                  <option value="Órgão público ou assistência estudantil">Órgão público ou programa estudantil</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="docNotes">Observações adicionais (opcional)</label>
+                <textarea id="docNotes" rows="3" placeholder="Ex.: Preciso que conste o turno matutino para envio à empresa de estágio."></textarea>
+              </div>
+
+              <div class="checkbox-row">
+                <input type="checkbox" id="notifyEmail" checked />
+                <label for="notifyEmail">Receber notificações automáticas por e-mail a cada atualização</label>
+              </div>
+
+              <div id="formAlert" class="validation-alert hidden" role="alert"></div>
+
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Confirmar solicitação</button>
+                <button type="button" class="btn btn-secondary" data-jump="atendimento">Dúvida sobre qual documento pedir</button>
+              </div>
+            </form>
+
+            <aside class="card highlight-card">
+              <h3>Modelos oficiais com QR Code</h3>
+              <p>Documentos padronizados do IFSULDEMINAS – Campus Machado são gerados imediatamente no formato oficial, com código de autenticação e QR Code escaneável por celular.</p>
+              <div id="docPreviewBox" class="doc-info-box">
+                <span class="caption">Escolha um documento no formulário para conferir o prazo e o modo de emissão.</span>
+              </div>
+              <ul class="check-list">
+                <li>Sem deslocamento presencial ao campus.</li>
+                <li>Validação automática de campos obrigatórios antes do envio.</li>
+                <li>QR Code real para conferência por empresas e instituições.</li>
+                <li>Cópia permanente no histórico para baixar ou imprimir novamente.</li>
+              </ul>
+            </aside>
+          </div>
+        </section>
+
+        <!-- TELA 3: ACOMPANHAR PEDIDOS -->
+        <section id="view-pedidos" class="view">
+          <div class="section-head">
+            <h1>Acompanhamento de pedidos</h1>
+            <p class="lead">Clique em uma solicitação para visualizar as etapas, o servidor responsável, o prazo e abrir o documento emitido.</p>
+          </div>
+
+          <div class="card">
+            <div class="toolbar">
+              <input id="searchOrders" type="search" placeholder="Buscar por protocolo, documento ou solicitante..." />
+              <select id="filterStatus">
+                <option value="todos">Todos os status</option>
+                <option value="Finalizada">Finalizada</option>
+                <option value="Em análise na secretaria">Em análise na secretaria</option>
+                <option value="Aguardando validação">Aguardando validação</option>
+                <option value="Correção solicitada">Correção solicitada</option>
+              </select>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Protocolo</th>
+                    <th>Documento</th>
+                    <th>Data e hora</th>
+                    <th>Prazo</th>
+                    <th>Status</th>
+                    <th>Ação</th>
+                  </tr>
+                </thead>
+                <tbody id="ordersTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div id="orderDetailCard" class="card"></div>
+        </section>
+
+        <!-- TELA 4: HISTÓRICO E VALIDAÇÃO QR CODE -->
+        <section id="view-historico" class="view">
+          <div class="section-head">
+            <h1>Histórico e validação eletrônica</h1>
+            <p class="lead">Rebaixe documentos já emitidos ou confira a autenticidade pelo código de autenticação impresso no rodapé.</p>
+          </div>
+
+          <div class="two-col-grid">
+            <article class="card">
+              <div class="card-header">
+                <div>
+                  <h2>Documentos emitidos</h2>
+                  <p class="caption">Arquivos oficiais com QR Code disponíveis para visualização e PDF</p>
+                </div>
+              </div>
+              <div id="issuedDocsList" class="issued-list"></div>
+            </article>
+
+            <article class="card">
+              <h2>Validar documento (QR Code / Chave)</h2>
+              <p class="caption">Empresas de estágio, empregadores e outras instituições podem conferir a validade informando o código de autenticação.</p>
+              <form id="validateForm" class="validate-form">
+                <div class="form-group">
+                  <label for="authCodeInput">Código para autenticação</label>
+                  <input id="authCodeInput" type="text" placeholder="código de autenticação" required />
+                </div>
+                <button class="btn btn-primary" type="submit">Verificar autenticidade</button>
+              </form>
+              <div id="validationResult" class="validation-result hidden"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- TELA 5: PAINEL DA SECRETARIA E RELATÓRIOS -->
+        <section id="view-secretaria" class="view">
+          <div class="section-head">
+            <h1>Painel da secretaria e relatórios</h1>
+            <p class="lead">Gerencie solicitações em andamento, avance etapas, solicite correções e acompanhe os indicadores de atendimento.</p>
+          </div>
+
+          <div class="kpi-grid" id="staffKpis"></div>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Fila de atendimento</h2>
+                <p class="caption">Classificação por prioridade de prazo e finalidade informada</p>
+              </div>
+              <button id="sortPriorityBtn" class="btn btn-secondary" type="button">Ordenar por prioridade</button>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Protocolo</th>
+                    <th>Solicitante</th>
+                    <th>Documento</th>
+                    <th>Prioridade</th>
+                    <th>Responsável</th>
+                    <th>Status</th>
+                    <th>Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="staffTableBody"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <div class="two-col-grid">
+            <article class="card">
+              <h2>Volume por tipo de documento</h2>
+              <p class="caption">Quantidade de solicitações registradas por categoria</p>
+              <div id="reportBars" class="bar-chart"></div>
+            </article>
+
+            <article class="card">
+              <h2>Indicadores de tempo e automação</h2>
+              <p class="caption">Resumo de desempenho do Registro Acadêmico</p>
+              <div id="reportMetrics" class="metrics-list"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- TELA 6: CHATBOT DE DÚVIDAS FREQUENTES -->
+        <section id="view-atendimento" class="view">
+          <div class="section-head">
+            <h1>Central de dúvidas</h1>
+            <p class="lead">Clique em uma pergunta pronta ou digite sua dúvida. Se o atendimento automático não tiver resposta pronta, ele encaminha os contatos da secretaria.</p>
+          </div>
+
+          <div class="two-col-grid chat-layout">
+            <div class="card chat-card">
+              <div class="quick-prompts" id="chatQuickButtons">
+                <button class="chip" type="button" data-prompt="Qual documento preciso para estágio?">Documento para estágio</button>
+                <button class="chip" type="button" data-prompt="Quais documentos têm emissão imediata?">Emissão imediata</button>
+                <button class="chip" type="button" data-prompt="Qual o prazo de entrega da secretaria?">Prazos da secretaria</button>
+                <button class="chip" type="button" data-prompt="Como validar um documento com QR Code?">Validar QR Code</button>
+                <button class="chip" type="button" data-prompt="Como baixar um documento já emitido?">Baixar novamente</button>
+                <button class="chip" type="button" data-prompt="Sou egresso, posso solicitar documentos?">Acesso para egressos</button>
+              </div>
+
+              <div id="chatMessages" class="chat-messages" aria-live="polite"></div>
+
+              <form id="chatForm" class="chat-form">
+                <input id="chatInput" type="text" placeholder="Digite sua dúvida..." required />
+                <button class="btn btn-primary" type="submit">Enviar</button>
+              </form>
+            </div>
+
+            <aside class="card">
+              <h3>Contato da Secretaria Acadêmica</h3>
+              <p class="caption">Para casos específicos ou dúvidas fora das opções prontas:</p>
+              <div class="contact-list">
+                <div>
+                  <span class="field-label">E-mail institucional</span>
+                  <strong class="email-value">secretaria.academica@ifsuldeminas.edu.br</strong>
+                </div>
+                <div>
+                  <span class="field-label">Telefone</span>
+                  <strong>(35) 3295-9700</strong>
+                </div>
+                <div>
+                  <span class="field-label">Horário de atendimento</span>
+                  <strong>Segunda a sexta, das 08h às 19h</strong>
+                </div>
+                <div>
+                  <span class="field-label">Endereço</span>
+                  <strong>Rodovia Machado Paraguaçu, KM 03 - Santo Antônio, Machado (MG)</strong>
+                </div>
+              </div>
+              <button id="copyEmailBtn" class="btn btn-secondary" type="button">Copiar e-mail da secretaria</button>
+            </aside>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <span>IF Conect · IFSULDEMINAS Campus Machado</span>
+        <span>Registros acadêmicos atualizados hoje às 8h30</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- MODAL: DOCUMENTO OFICIAL NO PADRÃO IFSULDEMINAS + QR CODE REAL -->
+  <div id="docModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="docModalTitle">
+    <div class="modal-backdrop" data-close-modal="docModal"></div>
+    <div class="modal-box modal-doc">
+      <div class="modal-header no-print">
+        <h2 id="docModalTitle">Documento digital autenticado</h2>
+        <button class="icon-btn" type="button" data-close-modal="docModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="docModalBody" class="modal-body"></div>
+      <div class="modal-footer no-print">
+        <button id="printDocBtn" class="btn btn-primary" type="button">Imprimir / Salvar PDF</button>
+        <button class="btn btn-secondary" type="button" data-close-modal="docModal">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden no-print" role="status" aria-live="polite"></div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
