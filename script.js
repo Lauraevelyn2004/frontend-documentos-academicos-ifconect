@@ -1,5 +1,4 @@
-const SESSION_KEY = "if_conect_sessao_v4";
-const REQUESTS_KEY = "if_conect_pedidos_v4";
+const PROFILE_STORAGE_KEY = "if_conect_active_profile_idx_v1";
 
 const STEPS = [
   "Aluno solicita",
@@ -17,84 +16,6 @@ const ROLE_META = {
   staff: { area: "ÁREA DA SECRETARIA", label: "Secretaria Acadêmica", tag: "Vínculo Servidor" },
   coordinator: { area: "COORDENAÇÃO DE CURSO", label: "Coordenador de Curso", tag: "Coordenação" }
 };
-
-const MOCK_ACCOUNTS = {
-  "11111111111": {
-    name: "Mariana Souza Mendes",
-    cpf: "111.111.111-11",
-    profiles: [
-      {
-        role: "student",
-        code: "20241940088",
-        course: "Bacharelado em Sistemas de Informação",
-        period: "6º período",
-        turno: "Matutino",
-        email: "mariana.mendes@alunos.ifsuldeminas.edu.br"
-      }
-    ]
-  },
-  "22222222222": {
-    name: "Lucia Helena",
-    cpf: "222.222.222-22",
-    profiles: [
-      {
-        role: "staff",
-        code: "SIAPE-194022",
-        course: "Registro Acadêmico / Secretaria",
-        period: "Servidor Técnico-Administrativo",
-        turno: "Integral",
-        email: "secretaria.academica@ifsuldeminas.edu.br"
-      }
-    ]
-  },
-  "33333333333": {
-    name: "Lucas Ferreira",
-    cpf: "333.333.333-33",
-    profiles: [
-      {
-        role: "alumni",
-        code: "20221940041",
-        course: "Bacharelado em Sistemas de Informação",
-        period: "Concluído",
-        turno: "Matutino",
-        email: "lucas.ferreira@egressos.ifsuldeminas.edu.br"
-      }
-    ]
-  },
-  "44444444444": {
-    name: "Rafael Costa Almeida",
-    cpf: "444.444.444-44",
-    profiles: [
-      {
-        role: "student",
-        code: "20241940095",
-        course: "Bacharelado em Sistemas de Informação",
-        period: "6º período",
-        turno: "Matutino",
-        email: "rafael.almeida@alunos.ifsuldeminas.edu.br"
-      },
-      {
-        role: "staff",
-        code: "SIAPE-218940",
-        course: "Registro Acadêmico / Secretaria",
-        period: "Servidor Técnico-Administrativo",
-        turno: "Integral",
-        email: "rafael.almeida@ifsuldeminas.edu.br"
-      }
-    ]
-  }
-};
-
-const SAMPLE_CURRICULUM = [
-  { periodo: "2024/1", codigo: "9909", nome: "Algoritmos e Fundamentos de Programação", ch: "60,0", nota: "8.2", freq: "90%", situacao: "Aprovado" },
-  { periodo: "2024/1", codigo: "9910", nome: "Arquitetura de Computadores", ch: "45,0", nota: "7.8", freq: "85%", situacao: "Aprovado" },
-  { periodo: "2024/2", codigo: "9918", nome: "Banco de Dados I", ch: "60,0", nota: "8.6", freq: "92%", situacao: "Aprovado" },
-  { periodo: "2025/1", codigo: "9927", nome: "Engenharia de Software I", ch: "45,0", nota: "9.4", freq: "95%", situacao: "Aprovado" },
-  { periodo: "2025/2", codigo: "9931", nome: "Tecnologias de Desenvolvimento para Internet I", ch: "60,0", nota: "8.8", freq: "90%", situacao: "Aprovado" },
-  { periodo: "2026/1", codigo: "9936", nome: "Redes de Computadores I", ch: "60,0", nota: "8.5", freq: "88%", situacao: "Aprovado" },
-  { periodo: "2026/2", codigo: "9943", nome: "Redes de Computadores II", ch: "60,0", nota: "-", freq: "-", situacao: "Cursando" },
-  { periodo: "2026/2", codigo: "9945", nome: "Gestão de Sistemas de Informação", ch: "45,0", nota: "-", freq: "-", situacao: "Cursando" }
-];
 
 const FAQ_RESPONSES = [
   {
@@ -125,7 +46,7 @@ const FAQ_RESPONSES = [
   {
     keywords: ["egresso", "ex-aluno", "formado", "concluí", "conclui"],
     answer:
-      "Sim, egressos podem acessar com o próprio CPF e senha para pedir Histórico Escolar Final, Ementa de Disciplinas ou Certificado/Diploma Digital."
+      "Sim, egressos podem acessar com o próprio login institucional para pedir Histórico Escolar Final, Ementa de Disciplinas ou Certificado/Diploma Digital."
   }
 ];
 
@@ -135,32 +56,30 @@ const FALLBACK_CHAT_ANSWER =
 let state = {
   account: null,
   activeProfile: null,
+  tiposDocumento: [],
   requests: [],
+  indicadores: null,
   selectedOrderId: null,
   notifications: []
 };
 
-document.addEventListener("DOMContentLoaded", () => {
-  bindLoginScreen();
-  bindLoginVerify();  
-  loadAllRequests();
+document.addEventListener("DOMContentLoaded", async () => {
   updateDateHeader();
   bindLoginScreen();
+  bindLoginVerify();
   bindProfileSelect();
   bindNavigation();
   bindForms();
   bindChat();
   bindModals();
 
-  if (checkPublicQrValidation()) {
-    return;
-  }
-
-  restoreSessionOrShowLogin();
+  checkQrNoticeInUrl();
+  await restoreSessionOrShowLogin();
 });
 
 function updateDateHeader() {
   const el = document.getElementById("topbarDate");
+  if (!el) return;
   const now = new Date();
   const text = now.toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -175,298 +94,150 @@ function isStaffRole(role) {
   return role === "staff" || role === "coordinator";
 }
 
-/* =========================
-   BANCO LOCAL DE SOLICITAÇÕES
-========================= */
-function loadAllRequests() {
-  const saved = localStorage.getItem(REQUESTS_KEY);
-  if (saved) {
-    state.requests = JSON.parse(saved);
-    return;
-  }
-
-  const today = formatDateShort(new Date());
-  state.requests = [
-    {
-      id: "DOC-2026-101",
-      studentName: "Mariana Souza Mendes",
-      studentCode: "20241940088",
-      studentCpf: "111.111.111-11",
-      studentCourse: "Bacharelado em Sistemas de Informação",
-      studentPeriod: "6º período",
-      studentTurno: "Matutino",
-      studentEmail: "mariana.mendes@alunos.ifsuldeminas.edu.br",
-      documentType: "Declaração de Matrícula",
-      purpose: "Empresa de estágio ou trabalho",
-      requestedAt: `${today} 08:15`,
-      emittedDate: today,
-      deadline: "Emissão imediata",
-      deadlineDay: 25,
-      status: "Finalizada",
-      currentStep: 7,
-      responsible: "Emissão Automática (Sistema)",
-      authCode: "18B228",
-      priority: "Normal",
-      mode: "instant",
-      notes: "Emitida pelo portal para apresentação em estágio."
-    },
-    {
-      id: "DOC-2026-102",
-      studentName: "Mariana Souza Mendes",
-      studentCode: "20241940088",
-      studentCpf: "111.111.111-11",
-      studentCourse: "Bacharelado em Sistemas de Informação",
-      studentPeriod: "6º período",
-      studentTurno: "Matutino",
-      studentEmail: "mariana.mendes@alunos.ifsuldeminas.edu.br",
-      documentType: "Declaração para Estágio",
-      purpose: "Empresa de estágio ou trabalho",
-      requestedAt: "24/11/2026 14:40",
-      emittedDate: "",
-      deadline: "27/11/2026",
-      deadlineDay: 27,
-      status: "Em análise na secretaria",
-      currentStep: 4,
-      responsible: "Registro Acadêmico",
-      authCode: "",
-      priority: "Alta",
-      mode: "manual",
-      notes: "Empresa solicitou confirmação de carga horária."
-    },
-    {
-      id: "DOC-2026-103",
-      studentName: "Lucas Ferreira",
-      studentCode: "20221940041",
-      studentCpf: "333.333.333-33",
-      studentCourse: "Bacharelado em Sistemas de Informação",
-      studentPeriod: "Concluído",
-      studentTurno: "Matutino",
-      studentEmail: "lucas.ferreira@egressos.ifsuldeminas.edu.br",
-      documentType: "Histórico Escolar Final",
-      purpose: "Outra instituição de ensino",
-      requestedAt: "23/11/2026 10:05",
-      emittedDate: "",
-      deadline: "30/11/2026",
-      deadlineDay: 30,
-      status: "Aguardando validação",
-      currentStep: 3,
-      responsible: "Fila da Secretaria",
-      authCode: "",
-      priority: "Média",
-      mode: "manual",
-      notes: "Ingresso em pós-graduação."
-    }
-  ];
-  saveAllRequests();
+function normalizeRole(rawRole) {
+  const r = String(rawRole || "").toUpperCase();
+  if (r.includes("COORD")) return "coordinator";
+  if (r.includes("SEC") || r.includes("SERV") || r.includes("STAFF") || r.includes("ADMIN")) return "staff";
+  if (r.includes("EGRES") || r.includes("ALUMNI")) return "alumni";
+  return "student";
 }
 
-function saveAllRequests() {
-  localStorage.setItem(REQUESTS_KEY, JSON.stringify(state.requests));
-}
-
-function ensureSampleRequestsForStudent(account, profile) {
-  if (isStaffRole(profile.role)) return;
-
-  const hasAny = state.requests.some((r) => r.studentCode === profile.code);
-  if (hasAny) return;
-
-  const today = formatDateShort(new Date());
-  const nextId = 101 + state.requests.length;
-
-  state.requests.unshift(
-    {
-      id: `DOC-2026-${nextId}`,
-      studentName: account.name,
-      studentCode: profile.code,
-      studentCpf: account.cpf,
-      studentCourse: profile.course,
-      studentPeriod: profile.period,
-      studentTurno: profile.turno,
-      studentEmail: profile.email,
-      documentType: "Declaração de Matrícula",
-      purpose: "Empresa de estágio ou trabalho",
-      requestedAt: `${today} 08:30`,
-      emittedDate: today,
-      deadline: "Emissão imediata",
-      deadlineDay: null,
-      status: "Finalizada",
-      currentStep: 7,
-      responsible: "Emissão Automática (Sistema)",
-      authCode: generateAuthCode(),
-      priority: "Normal",
-      mode: "instant",
-      notes: "Emissão instantânea pelo IF Conect."
-    },
-    {
-      id: `DOC-2026-${nextId + 1}`,
-      studentName: account.name,
-      studentCode: profile.code,
-      studentCpf: account.cpf,
-      studentCourse: profile.course,
-      studentPeriod: profile.period,
-      studentTurno: profile.turno,
-      studentEmail: profile.email,
-      documentType: "Declaração para Estágio",
-      purpose: "Empresa de estágio ou trabalho",
-      requestedAt: `${today} 09:15`,
-      emittedDate: "",
-      deadline: "27/11/2026",
-      deadlineDay: 27,
-      status: "Aguardando validação",
-      currentStep: 3,
-      responsible: "Fila da Secretaria",
-      authCode: "",
-      priority: "Alta",
-      mode: "manual",
-      notes: "Aguardando conferência do Registro Acadêmico."
-    }
-  );
-  saveAllRequests();
-}
-
-function getVisibleRequests() {
-  if (!state.activeProfile) return [];
-  if (isStaffRole(state.activeProfile.role)) {
-    return state.requests;
-  }
-  return state.requests.filter((r) => r.studentCode === state.activeProfile.code);
-}
-
-/* =========================
-   VALIDAÇÃO PÚBLICA VIA QR CODE
-========================= */
-let qrDocFromUrl = null;
-
-function decodeQrPayload(str) {
-  let base64 = str.replace(/-/g, "+").replace(/_/g, "/");
-  base64 += "=".repeat((4 - (base64.length % 4)) % 4);
-  const binary = atob(base64);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return JSON.parse(new TextDecoder().decode(bytes));
-}
-
-function checkPublicQrValidation() {
-  const params = new URLSearchParams(window.location.search);
-  const ref = params.get("ref");
-  if (!ref) return false;
-
-  try {
-    const data = decodeQrPayload(ref);
-    if (data && data.c) {
-      qrDocFromUrl = {
-        authCode: String(data.c).toUpperCase(),
-        documentType: data.t,
-        studentName: data.n,
-        studentCode: data.m,
-        emittedDate: data.d,
-        id: data.p
-      };
-    }
-  } catch {
-    qrDocFromUrl = null;
-  }
-
-  hideAllScreens();
-  document.getElementById("loginScreen").classList.remove("hidden");
-
-  const notice = document.getElementById("loginQrNotice");
-  if (notice && qrDocFromUrl) {
-    notice.classList.remove("hidden");
-  }
-
-  const input = document.getElementById("loginVerifyCode");
-  if (input) input.focus();
-
-  return true;
+function formatCpf(raw) {
+  const digits = String(raw || "").replace(/\D/g, "").slice(0, 11);
+  if (digits.length !== 11) return raw || "-";
+  return digits.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
 }
 
 function hideAllScreens() {
-  document.getElementById("publicVerifyScreen").classList.add("hidden");
-  document.getElementById("loginScreen").classList.add("hidden");
-  document.getElementById("profileSelectScreen").classList.add("hidden");
-  document.getElementById("appShell").classList.add("hidden");
+  document.getElementById("publicVerifyScreen")?.classList.add("hidden");
+  document.getElementById("loginScreen")?.classList.add("hidden");
+  document.getElementById("profileSelectScreen")?.classList.add("hidden");
+  document.getElementById("appShell")?.classList.add("hidden");
+}
+
+function checkQrNoticeInUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const codeParam = params.get("validar") || params.get("codigo");
+  const refParam = params.get("ref");
+
+  if (codeParam || refParam) {
+    const notice = document.getElementById("loginQrNotice");
+    if (notice) notice.classList.remove("hidden");
+
+    const input = document.getElementById("loginVerifyCode");
+    if (input && codeParam) {
+      input.value = codeParam.toUpperCase();
+    }
+  }
 }
 
 /* =========================
-   LOGIN (CPF E SENHA) + ESCOLHA DE PERFIL
+   LOGIN SSO (IFSISTEM-AUTH)
 ========================= */
 function bindLoginScreen() {
-  const cpfInput = document.getElementById("loginCpf");
-  const passInput = document.getElementById("loginPassword");
-  const errBox = document.getElementById("loginErrorBox");
+  const form = document.getElementById("loginScreenForm");
+  if (!form) return;
 
-  cpfInput.addEventListener("input", (e) => {
-    let v = e.target.value.replace(/\D/g, "").slice(0, 11);
-    v = v.replace(/(\d{3})(\d)/, "$1.$2");
-    v = v.replace(/(\d{3})(\d)/, "$1.$2");
-    v = v.replace(/(\d{3})(\d{1,2})$/, "$1-$2");
-    e.target.value = v;
-  });
+  // Esconde campos locais antigos de CPF/senha/demo, pois a autenticação agora é via IFSISTEM SSO
+  form.querySelectorAll(".form-group").forEach((g) => g.classList.add("hidden"));
+  document.querySelector(".auth-divider")?.classList.add("hidden");
+  document.querySelector(".demo-buttons")?.classList.add("hidden");
 
-  document.querySelectorAll("[data-demo]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.dataset.demo === "staff") {
-        cpfInput.value = "222.222.222-22";
-      } else if (btn.dataset.demo === "both") {
-        cpfInput.value = "444.444.444-44";
-      } else {
-        cpfInput.value = "111.111.111-11";
-      }
-      passInput.value = "123456";
-      errBox.classList.add("hidden");
-    });
-  });
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if (submitBtn) {
+    submitBtn.textContent = "Entrar com IFSISTEM";
+  }
 
-  document.getElementById("loginScreenForm").addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const rawCpf = cpfInput.value.replace(/\D/g, "");
-    const password = passInput.value.trim();
+    const errBox = document.getElementById("loginErrorBox");
+    errBox?.classList.add("hidden");
 
-    if (rawCpf.length !== 11) {
-      errBox.textContent = "Informe um CPF válido com 11 números.";
-      errBox.classList.remove("hidden");
-      return;
-    }
-
-    if (password.length < 4) {
-      errBox.textContent = "Digite sua senha (mínimo de 4 caracteres).";
-      errBox.classList.remove("hidden");
-      return;
-    }
-
-    errBox.classList.add("hidden");
-
-    const formattedCpf = rawCpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
-    const account = MOCK_ACCOUNTS[rawCpf] || {
-      name: "Estudante IF Conect",
-      cpf: formattedCpf,
-      profiles: [
-        {
-          role: "student",
-          code: `2026${rawCpf.slice(-6)}`,
-          course: "Bacharelado em Sistemas de Informação",
-          period: "6º período",
-          turno: "Matutino",
-          email: `aluno.${rawCpf.slice(-4)}@alunos.ifsuldeminas.edu.br`
-        }
-      ]
-    };
-
-    if (account.profiles.length > 1) {
-      saveSession(account, null);
-      showProfileSelection(account);
-    } else {
-      enterApp(account, account.profiles[0]);
+    try {
+      await IfsistemSSO.login();
+    } catch (erro) {
+      if (errBox) {
+        errBox.textContent = erro.message || "Não foi possível iniciar o login no IFSISTEM.";
+        errBox.classList.remove("hidden");
+      }
     }
   });
 }
 
-function bindProfileSelect() {
-  document.getElementById("backToLoginBtn").addEventListener("click", logout);
+async function restoreSessionOrShowLogin() {
+  try {
+    const token = await IfsistemSSO.getToken();
+    if (!token) {
+      hideAllScreens();
+      document.getElementById("loginScreen").classList.remove("hidden");
+      return;
+    }
 
-  document.getElementById("switchProfileBtn").addEventListener("click", () => {
+    const me = await DocumentosAPI.eu();
+    const ssoUser = IfsistemSSO.usuario() || {};
+    const account = mapMeToAccount(me, ssoUser);
+
+    if (account.profiles.length > 1) {
+      const savedIdx = sessionStorage.getItem(PROFILE_STORAGE_KEY);
+      if (savedIdx !== null && account.profiles[Number(savedIdx)]) {
+        await enterApp(account, account.profiles[Number(savedIdx)]);
+      } else {
+        showProfileSelection(account);
+      }
+    } else {
+      await enterApp(account, account.profiles[0]);
+    }
+  } catch (erro) {
+    console.error("Falha ao restaurar sessão:", erro);
+    hideAllScreens();
+    document.getElementById("loginScreen").classList.remove("hidden");
+  }
+}
+
+function mapMeToAccount(me, ssoUser) {
+  const nome = me.nome || ssoUser.nome || "Usuário IF Conect";
+  const cpf = formatCpf(me.cpf || ssoUser.cpf);
+
+  let rawProfiles = [];
+  if (Array.isArray(me.perfis) && me.perfis.length) {
+    rawProfiles = me.perfis;
+  } else if (Array.isArray(me.vinculos) && me.vinculos.length) {
+    rawProfiles = me.vinculos;
+  } else {
+    rawProfiles = [
+      {
+        perfil: me.perfil || ssoUser.perfil || "ESTUDANTE",
+        matricula: me.matricula || me.siape || me.registro || ssoUser.cpf || "-",
+        curso: me.curso || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Registro Acadêmico / Secretaria" : "Curso Regular"),
+        periodo: me.periodo || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Servidor" : "Ativo"),
+        turno: me.turno || "Integral",
+        email: me.email || "-"
+      }
+    ];
+  }
+
+  const profiles = rawProfiles.map((p) => {
+    const role = normalizeRole(p.perfil || p.role || p.tipo);
+    return {
+      role,
+      rawRole: p.perfil || p.role || "",
+      code: p.matricula || p.siape || p.codigo || p.registro || "-",
+      course: p.curso || p.setor || (isStaffRole(role) ? "Registro Acadêmico / Secretaria" : "IFSULDEMINAS"),
+      period: p.periodo || p.situacao || (isStaffRole(role) ? "Servidor Técnico-Administrativo" : "Regular"),
+      turno: p.turno || "Integral",
+      email: p.email || me.email || "-"
+    };
+  });
+
+  return { name: nome, cpf, profiles };
+}
+
+function bindProfileSelect() {
+  document.getElementById("backToLoginBtn")?.addEventListener("click", logout);
+
+  document.getElementById("switchProfileBtn")?.addEventListener("click", () => {
     if (!state.account || state.account.profiles.length <= 1) return;
-    saveSession(state.account, null);
+    sessionStorage.removeItem(PROFILE_STORAGE_KEY);
     showProfileSelection(state.account);
   });
 }
@@ -499,92 +270,185 @@ function showProfileSelection(account) {
     .join("");
 
   list.querySelectorAll("[data-profile-idx]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const chosen = account.profiles[Number(btn.dataset.profileIdx)];
-      enterApp(account, chosen);
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.dataset.profileIdx);
+      sessionStorage.setItem(PROFILE_STORAGE_KEY, String(idx));
+      await enterApp(account, account.profiles[idx]);
     });
   });
 }
 
-function saveSession(account, activeProfile) {
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ account, activeProfile }));
-}
-
-function restoreSessionOrShowLogin() {
-  const raw = sessionStorage.getItem(SESSION_KEY);
-  if (raw) {
-    const parsed = JSON.parse(raw);
-    if (parsed.account && parsed.activeProfile) {
-      enterApp(parsed.account, parsed.activeProfile);
-      return;
-    }
-    if (parsed.account && parsed.account.profiles?.length > 1) {
-      showProfileSelection(parsed.account);
-      return;
-    }
-  }
-  hideAllScreens();
-  document.getElementById("loginScreen").classList.remove("hidden");
-}
-
-function enterApp(account, profile) {
+async function enterApp(account, profile) {
   state.account = account;
   state.activeProfile = profile;
-  saveSession(account, profile);
-
-  ensureSampleRequestsForStudent(account, profile);
-
-  const visible = getVisibleRequests();
-  state.selectedOrderId = visible[0]?.id || null;
-
-  state.notifications = isStaffRole(profile.role)
-    ? [
-        {
-          id: 1,
-          title: `${state.requests.filter((r) => r.status !== "Finalizada").length} solicitações aguardam atendimento na fila da secretaria.`,
-          category: "Fila",
-          date: formatDateShort(new Date()),
-          unread: true
-        },
-        {
-          id: 2,
-          title: "Pedidos com finalidade de estágio foram classificados com prioridade Alta.",
-          category: "Prioridade",
-          date: formatDateShort(new Date()),
-          unread: false
-        }
-      ]
-    : [
-        {
-          id: 1,
-          title: "Declaração de Matrícula disponível no histórico com QR Code válido.",
-          category: "Emissão",
-          date: formatDateShort(new Date()),
-          unread: true
-        },
-        {
-          id: 2,
-          title: "Você receberá avisos por e-mail a cada mudança de etapa nos seus pedidos.",
-          category: "Status",
-          date: formatDateShort(new Date()),
-          unread: false
-        }
-      ];
 
   hideAllScreens();
   document.getElementById("appShell").classList.remove("hidden");
 
-  renderAll();
+  renderProfile();
   switchView(isStaffRole(profile.role) ? "secretaria" : "inicio");
+
+  await refreshBackendData();
 }
 
-function logout() {
-  sessionStorage.removeItem(SESSION_KEY);
+async function logout() {
+  sessionStorage.removeItem(PROFILE_STORAGE_KEY);
   state.account = null;
   state.activeProfile = null;
-  hideAllScreens();
-  document.getElementById("loginScreen").classList.remove("hidden");
-  document.getElementById("loginPassword").value = "";
+  try {
+    await IfsistemSSO.logout();
+  } catch {
+    hideAllScreens();
+    document.getElementById("loginScreen").classList.remove("hidden");
+  }
+}
+
+/* =========================
+   SINCRONIZAÇÃO COM BACK-END
+========================= */
+async function refreshBackendData() {
+  if (!state.activeProfile) return;
+  const staff = isStaffRole(state.activeProfile.role);
+
+  try {
+    const [tiposResp, pedidosResp, notifResp, indResp] = await Promise.all([
+      DocumentosAPI.tipos().catch(() => []),
+      staff
+        ? DocumentosAPI.fila({ page: 0, size: 100 }).catch(() => [])
+        : DocumentosAPI.minhas().catch(() => []),
+      DocumentosAPI.notificacoes().catch(() => []),
+      staff ? DocumentosAPI.indicadores().catch(() => null) : Promise.resolve(null)
+    ]);
+
+    state.tiposDocumento = Array.isArray(tiposResp) ? tiposResp : tiposResp?.content || [];
+    const listaBruta = Array.isArray(pedidosResp) ? pedidosResp : pedidosResp?.content || [];
+    state.requests = listaBruta.map(mapSolicitacaoFromApi);
+
+    const listaNotif = Array.isArray(notifResp) ? notifResp : notifResp?.content || [];
+    state.notifications = listaNotif.map((n, i) => ({
+      id: n.id || i + 1,
+      title: n.mensagem || n.titulo || n.texto || "Atualização no sistema",
+      category: n.categoria || n.tipo || "Status",
+      date: formatApiDateTime(n.criadaEm || n.data || n.createdAt, true),
+      unread: n.lida === undefined ? !n.read : !n.lida
+    }));
+
+    state.indicadores = indResp;
+
+    if (!state.selectedOrderId || !state.requests.some((r) => r.id === state.selectedOrderId)) {
+      state.selectedOrderId = state.requests[0]?.id || null;
+    }
+
+    populateDocTypesSelect();
+    populateFinalidadesSelect();
+    renderAll();
+  } catch (erro) {
+    console.error("Erro ao carregar dados do back-end:", erro);
+    showToast(erro.message || "Erro ao sincronizar dados com o servidor.");
+  }
+}
+
+function mapSolicitacaoFromApi(item) {
+  const statusMap = {
+    ABERTA: "Aguardando validação",
+    AGUARDANDO_VALIDACAO: "Aguardando validação",
+    EM_ANALISE: "Em análise na secretaria",
+    EM_ANALISE_SECRETARIA: "Em análise na secretaria",
+    CORRECAO_SOLICITADA: "Correção solicitada",
+    FINALIZADA: "Finalizada",
+    EMITIDA: "Finalizada",
+    CONCLUIDA: "Finalizada"
+  };
+
+  const rawStatus = String(item.status || "").toUpperCase();
+  const statusLabel = statusMap[rawStatus] || item.statusDescricao || item.status || "Aguardando validação";
+  const isFinalizada = statusLabel === "Finalizada";
+
+  const stepMap = {
+    "Aguardando validação": 3,
+    "Correção solicitada": 3,
+    "Em análise na secretaria": 4,
+    Finalizada: 7
+  };
+
+  const priorityMap = {
+    ALTA: "Alta",
+    MEDIA: "Média",
+    NORMAL: "Normal",
+    BAIXA: "Normal"
+  };
+
+  const prazoRaw = item.prazoEstimado || item.prazo || "";
+  const prazoDate = prazoRaw ? new Date(prazoRaw) : null;
+  const isInstant = Boolean(item.emissaoImediata || item.automatica || item.modo === "INSTANTANEA");
+
+  return {
+    id: item.protocolo || String(item.id),
+    studentName: item.solicitanteNome || item.nomeSolicitante || state.account?.name || "-",
+    studentCode: item.solicitanteMatricula || item.matricula || state.activeProfile?.code || "-",
+    studentCpf: formatCpf(item.solicitanteCpf || state.account?.cpf),
+    studentCourse: item.curso || state.activeProfile?.course || "-",
+    studentPeriod: item.periodo || state.activeProfile?.period || "-",
+    studentTurno: item.turno || state.activeProfile?.turno || "-",
+    studentEmail: item.email || state.activeProfile?.email || "-",
+    documentType: item.tipoNome || item.tipoDocumentoNome || item.tipo || "-",
+    purpose: item.finalidadeDescricao || item.finalidade || "-",
+    requestedAt: formatApiDateTime(item.solicitadaEm || item.criadaEm || item.dataSolicitacao),
+    emittedDate: item.emitidaEm ? formatApiDateTime(item.emitidaEm, true) : "",
+    deadline: isInstant ? "Emissão imediata" : prazoDate && !isNaN(prazoDate) ? formatDateShort(prazoDate) : prazoRaw || "Conforme prazo",
+    deadlineDay: prazoDate && !isNaN(prazoDate) ? prazoDate.getDate() : null,
+    status: statusLabel,
+    currentStep: item.etapaAtual || stepMap[statusLabel] || 3,
+    responsible: item.responsavel || (isInstant ? "Emissão Automática (Sistema)" : "Registro Acadêmico"),
+    authCode: item.codigoAutenticacao || item.codigoValidacao || "",
+    priority: priorityMap[String(item.prioridade || "").toUpperCase()] || "Normal",
+    mode: isInstant ? "instant" : "manual",
+    notes: item.observacoes || item.motivoCorrecao || "Sem observações adicionais."
+  };
+}
+
+function formatApiDateTime(value, onlyDate = false) {
+  if (!value) return "-";
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return String(value);
+  if (onlyDate) return d.toLocaleDateString("pt-BR");
+  return `${d.toLocaleDateString("pt-BR")} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+function populateDocTypesSelect() {
+  const select = document.getElementById("docType");
+  if (!select || !state.tiposDocumento.length) return;
+
+  const currentVal = select.value;
+  select.innerHTML =
+    `<option value="">Selecione um documento...</option>` +
+    state.tiposDocumento
+      .map((t) => {
+        const codigo = t.codigo || t.tipo || t.id;
+        const nome = t.nome || t.descricao || codigo;
+        const instant = Boolean(t.emissaoImediata || t.automatico || Number(t.prazoDiasUteis || 0) === 0);
+        const days = Number(t.prazoDiasUteis ?? t.diasUteis ?? 0);
+        const sufixo = instant ? "Emissão imediata" : `Secretaria · até ${days} dias úteis`;
+        return `<option value="${escapeHtml(codigo)}" data-mode="${instant ? "instant" : "manual"}" data-days="${days}">${escapeHtml(nome)} (${sufixo})</option>`;
+      })
+      .join("");
+
+  if (currentVal) select.value = currentVal;
+}
+
+function populateFinalidadesSelect() {
+  const select = document.getElementById("docPurpose");
+  if (!select) return;
+
+  select.innerHTML =
+    `<option value="">Selecione a finalidade...</option>` +
+    DocumentosAPI.finalidades
+      .map((f) => `<option value="${escapeHtml(f.codigo)}">${escapeHtml(f.nome)}</option>`)
+      .join("");
+}
+
+function getVisibleRequests() {
+  return state.requests;
 }
 
 /* =========================
@@ -599,26 +463,26 @@ function bindNavigation() {
     btn.addEventListener("click", () => switchView(btn.dataset.jump));
   });
 
-  document.getElementById("quickRequestBtn").addEventListener("click", () => switchView("solicitar"));
-  document.getElementById("helpShortcutBtn").addEventListener("click", () => switchView("atendimento"));
-  document.getElementById("logoutBtn").addEventListener("click", logout);
-  document.getElementById("topLogoutBtn").addEventListener("click", logout);
+  document.getElementById("quickRequestBtn")?.addEventListener("click", () => switchView("solicitar"));
+  document.getElementById("helpShortcutBtn")?.addEventListener("click", () => switchView("atendimento"));
+  document.getElementById("logoutBtn")?.addEventListener("click", logout);
+  document.getElementById("topLogoutBtn")?.addEventListener("click", logout);
 
   const sidebar = document.getElementById("sidebar");
   const overlay = document.getElementById("sidebarOverlay");
   const toggleMenu = (open) => {
-    sidebar.classList.toggle("open", open);
-    overlay.classList.toggle("open", open);
+    sidebar?.classList.toggle("open", open);
+    overlay?.classList.toggle("open", open);
   };
 
-  document.getElementById("openMenuBtn").addEventListener("click", () => toggleMenu(true));
-  document.getElementById("closeMenuBtn").addEventListener("click", () => toggleMenu(false));
-  overlay.addEventListener("click", () => toggleMenu(false));
+  document.getElementById("openMenuBtn")?.addEventListener("click", () => toggleMenu(true));
+  document.getElementById("closeMenuBtn")?.addEventListener("click", () => toggleMenu(false));
+  overlay?.addEventListener("click", () => toggleMenu(false));
 }
 
 function switchView(viewName) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-  document.getElementById(`view-${viewName}`).classList.add("active");
+  document.getElementById(`view-${viewName}`)?.classList.add("active");
 
   document.querySelectorAll(".nav-item").forEach((b) => {
     b.classList.toggle("active", b.dataset.view === viewName);
@@ -634,8 +498,8 @@ function switchView(viewName) {
   };
 
   document.getElementById("topbarTitle").textContent = titles[viewName] || "IF Conect";
-  document.getElementById("sidebar").classList.remove("open");
-  document.getElementById("sidebarOverlay").classList.remove("open");
+  document.getElementById("sidebar")?.classList.remove("open");
+  document.getElementById("sidebarOverlay")?.classList.remove("open");
 }
 
 function getInitials(name) {
@@ -661,9 +525,9 @@ function renderProfile() {
 
   document.getElementById("switchProfileBtn").classList.toggle("hidden", acc.profiles.length <= 1);
 
-  document.querySelector('.nav-item[data-view="secretaria"]').classList.toggle("hidden", !staff);
-  document.querySelector('.nav-item[data-view="solicitar"]').classList.toggle("hidden", staff);
-  document.getElementById("quickRequestBtn").classList.toggle("hidden", staff);
+  document.querySelector('.nav-item[data-view="secretaria"]')?.classList.toggle("hidden", !staff);
+  document.querySelector('.nav-item[data-view="solicitar"]')?.classList.toggle("hidden", staff);
+  document.getElementById("quickRequestBtn")?.classList.toggle("hidden", staff);
 
   const bannerRequestBtn = document.querySelector('#view-inicio [data-jump="solicitar"]');
   if (bannerRequestBtn) {
@@ -678,13 +542,13 @@ function renderProfile() {
 }
 
 /* =========================
-   FORMULÁRIOS E VALIDAÇÃO
+   FORMULÁRIOS E AÇÕES REAIS
 ========================= */
 function bindForms() {
   const docTypeSelect = document.getElementById("docType");
   const previewBox = document.getElementById("docPreviewBox");
 
-  docTypeSelect.addEventListener("change", () => {
+  docTypeSelect?.addEventListener("change", () => {
     const opt = docTypeSelect.selectedOptions[0];
     if (!opt || !opt.value) {
       previewBox.innerHTML = `<span class="caption">Escolha um documento no formulário para conferir o prazo e o modo de emissão.</span>`;
@@ -696,157 +560,110 @@ function bindForms() {
       : `<strong style="color: var(--verde-floresta);">Análise pela secretaria</strong><p class="caption" style="margin-top:4px;">Prazo previsto de até ${opt.dataset.days} dias úteis, com aviso por e-mail a cada etapa.</p>`;
   });
 
-  document.getElementById("requestForm").addEventListener("submit", (e) => {
+  document.getElementById("requestForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
-    const docType = docTypeSelect.value;
-    const purpose = document.getElementById("docPurpose").value;
-    const notes = document.getElementById("docNotes").value.trim();
+    const tipo = docTypeSelect.value;
+    const finalidade = document.getElementById("docPurpose").value;
+    const observacoes = document.getElementById("docNotes").value.trim();
     const alertBox = document.getElementById("formAlert");
+    const submitBtn = e.target.querySelector('button[type="submit"]');
 
-    if (!docType || !purpose) {
+    if (!tipo || !finalidade) {
       alertBox.textContent = "Selecione o tipo de documento e a finalidade antes de confirmar.";
       alertBox.classList.remove("hidden");
       return;
     }
     alertBox.classList.add("hidden");
 
-    const opt = docTypeSelect.selectedOptions[0];
-    const isInstant = opt.dataset.mode === "instant";
-    const days = Number(opt.dataset.days || 0);
+    if (submitBtn) submitBtn.disabled = true;
 
-    const now = new Date();
-    const todayStr = formatDateShort(now);
-    const timeStr = now.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
-    const deadlineDate = new Date(now.getTime() + days * 86400000);
-    const deadlineStr = isInstant ? "Emissão imediata" : formatDateShort(deadlineDate);
+    try {
+      const criada = await DocumentosAPI.criarSolicitacao({
+        tipo,
+        finalidade,
+        observacoes
+      });
 
-    const acc = state.account;
-    const prof = state.activeProfile;
+      const mapeada = mapSolicitacaoFromApi(criada);
+      state.selectedOrderId = mapeada.id;
 
-    const newOrder = {
-      id: `DOC-2026-${101 + state.requests.length}`,
-      studentName: acc.name,
-      studentCode: prof.code,
-      studentCpf: acc.cpf,
-      studentCourse: prof.course,
-      studentPeriod: prof.period,
-      studentTurno: prof.turno,
-      studentEmail: prof.email,
-      documentType: docType,
-      purpose,
-      requestedAt: `${todayStr} ${timeStr}`,
-      emittedDate: isInstant ? todayStr : "",
-      deadline: deadlineStr,
-      deadlineDay: isInstant ? null : deadlineDate.getDate(),
-      status: isInstant ? "Finalizada" : "Aguardando validação",
-      currentStep: isInstant ? 7 : 3,
-      responsible: isInstant ? "Emissão Automática (Sistema)" : "Fila da Secretaria",
-      authCode: isInstant ? generateAuthCode() : "",
-      priority: calculatePriority(purpose, notes, isInstant),
-      mode: isInstant ? "instant" : "manual",
-      notes: notes || "Sem observações adicionais."
-    };
+      e.target.reset();
+      previewBox.innerHTML = `<span class="caption">Escolha um documento no formulário para conferir o prazo e o modo de emissão.</span>`;
 
-    state.requests.unshift(newOrder);
-    state.selectedOrderId = newOrder.id;
-    saveAllRequests();
+      await refreshBackendData();
 
-    addNotification(
-      isInstant
-        ? `${docType} (${newOrder.id}) emitido com código ${newOrder.authCode}.`
-        : `Solicitação ${newOrder.id} (${docType}) registrada. Prazo: ${deadlineStr}.`,
-      isInstant ? "Emissão" : "Status"
-    );
-
-    e.target.reset();
-    previewBox.innerHTML = `<span class="caption">Escolha um documento no formulário para conferir o prazo e o modo de emissão.</span>`;
-    renderAll();
-
-    if (isInstant) {
-      switchView("historico");
-      openDocumentModal(newOrder.id);
-      showToast("Documento oficial emitido com QR Code válido.");
-    } else {
-      switchView("pedidos");
-      showToast("Solicitação encaminhada para a secretaria.");
+      if (mapeada.status === "Finalizada") {
+        switchView("historico");
+        await openDocumentModal(mapeada.id);
+        showToast("Documento oficial emitido com QR Code válido.");
+      } else {
+        switchView("pedidos");
+        showToast("Solicitação encaminhada para a secretaria.");
+      }
+    } catch (erro) {
+      alertBox.textContent = erro.message || "Não foi possível registrar a solicitação.";
+      alertBox.classList.remove("hidden");
+    } finally {
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
-  document.getElementById("searchOrders").addEventListener("input", renderOrdersTable);
-  document.getElementById("filterStatus").addEventListener("change", renderOrdersTable);
+  document.getElementById("searchOrders")?.addEventListener("input", renderOrdersTable);
+  document.getElementById("filterStatus")?.addEventListener("change", renderOrdersTable);
 
-  document.getElementById("markReadBtn").addEventListener("click", () => {
-    state.notifications.forEach((n) => (n.unread = false));
-    renderNotifications();
-    renderHomeKpis();
-    showToast("Notificações marcadas como lidas.");
+  document.getElementById("markReadBtn")?.addEventListener("click", async () => {
+    try {
+      await DocumentosAPI.marcarNotificacoesComoLidas();
+      state.notifications.forEach((n) => (n.unread = false));
+      renderNotifications();
+      renderHomeKpis();
+      showToast("Notificações marcadas como lidas.");
+    } catch (erro) {
+      showToast(erro.message || "Erro ao marcar notificações.");
+    }
   });
 
-  document.getElementById("validateForm").addEventListener("submit", (e) => {
+  document.getElementById("validateForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = document.getElementById("authCodeInput").value.trim().toUpperCase();
     const resultBox = document.getElementById("validationResult");
-    const found = state.requests.find((r) => r.authCode.toUpperCase() === code && r.authCode !== "");
 
     resultBox.classList.remove("hidden", "valid", "invalid");
-    if (found) {
-      resultBox.classList.add("valid");
-      resultBox.innerHTML = `
-        <strong>Documento válido e autêntico</strong>
-        <p style="margin-top:6px;">
-          <strong>Tipo:</strong> ${escapeHtml(found.documentType)}<br>
-          <strong>Titular:</strong> ${escapeHtml(found.studentName)} (${escapeHtml(found.studentCode)})<br>
-          <strong>Data da emissão:</strong> ${escapeHtml(found.emittedDate || found.requestedAt)}<br>
-          <strong>Protocolo:</strong> ${escapeHtml(found.id)}
-        </p>
-      `;
-    } else {
+    resultBox.innerHTML = `<span class="caption">Verificando autenticidade no servidor...</span>`;
+
+    try {
+      const res = await DocumentosAPI.validarDocumento(code);
+      if (res && res.valido) {
+        resultBox.classList.add("valid");
+        resultBox.innerHTML = `
+          <strong>Documento válido e autêntico</strong>
+          <p style="margin-top:6px;">
+            <strong>Tipo:</strong> ${escapeHtml(res.tipoNome || res.tipo || "-")}<br>
+            <strong>Titular:</strong> ${escapeHtml(res.titular || "-")} (${escapeHtml(res.matricula || "-")})<br>
+            <strong>Data da emissão:</strong> ${escapeHtml(formatApiDateTime(res.emitidoEm, true))}<br>
+            <strong>Protocolo:</strong> ${escapeHtml(res.protocolo || "-")}
+          </p>
+        `;
+      } else {
+        resultBox.classList.add("invalid");
+        resultBox.innerHTML = `<strong>Código não localizado.</strong> Confira o código de autenticação impresso no documento.`;
+      }
+    } catch (erro) {
       resultBox.classList.add("invalid");
-      resultBox.innerHTML = `<strong>Código não localizado.</strong> Confira o código de autenticação impresso no documento (ex.: 18B228).`;
+      resultBox.innerHTML = `<strong>Erro na verificação:</strong> ${escapeHtml(erro.message)}`;
     }
   });
 
-  document.getElementById("sortPriorityBtn").addEventListener("click", () => {
+  document.getElementById("sortPriorityBtn")?.addEventListener("click", () => {
     const order = { Alta: 1, Média: 2, Normal: 3 };
     state.requests.sort((a, b) => (order[a.priority] || 4) - (order[b.priority] || 4));
     renderStaffPanel();
     showToast("Fila ordenada por prioridade.");
   });
 
-  document.getElementById("copyEmailBtn").addEventListener("click", () => {
+  document.getElementById("copyEmailBtn")?.addEventListener("click", () => {
     navigator.clipboard?.writeText("secretaria.academica@ifsuldeminas.edu.br");
     showToast("E-mail da secretaria copiado.");
-  });
-}
-
-function calculatePriority(purpose, notes, isInstant) {
-  if (isInstant) return "Normal";
-  const text = `${purpose} ${notes}`.toLowerCase();
-  if (text.includes("estágio") || text.includes("estagio") || text.includes("urgente") || text.includes("prazo")) {
-    return "Alta";
-  }
-  if (text.includes("instituição") || text.includes("transferência") || text.includes("pós")) {
-    return "Média";
-  }
-  return "Normal";
-}
-
-function generateAuthCode() {
-  const chars = "0123456789ABCDEF";
-  let out = "";
-  for (let i = 0; i < 6; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return out;
-}
-
-function addNotification(title, category) {
-  state.notifications.unshift({
-    id: Date.now(),
-    title,
-    category,
-    date: formatDateShort(new Date()),
-    unread: true
   });
 }
 
@@ -894,6 +711,11 @@ function renderHomeKpis() {
 
 function renderNotifications() {
   const tbody = document.getElementById("notificationsTableBody");
+  if (!state.notifications.length) {
+    tbody.innerHTML = `<tr><td colspan="3" class="caption">Nenhuma notificação registrada até o momento.</td></tr>`;
+    return;
+  }
+
   tbody.innerHTML = state.notifications
     .map(
       (n) => `
@@ -909,17 +731,25 @@ function renderNotifications() {
 
 function renderCalendar() {
   const grid = document.getElementById("calendarGrid");
+  const now = new Date();
+  const currentDay = now.getDate();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const firstWeekday = (new Date(now.getFullYear(), now.getMonth(), 1).getDay() + 6) % 7;
+  const prevMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+
   const visible = getVisibleRequests();
   const deadlineDays = new Set(
     visible.filter((r) => r.status !== "Finalizada" && r.deadlineDay).map((r) => r.deadlineDay)
   );
 
-  const prevMonthDays = [26, 27, 28, 29, 30, 31];
-  let html = prevMonthDays.map((d) => `<span class="cal-day muted">${d}</span>`).join("");
+  let html = "";
+  for (let i = firstWeekday - 1; i >= 0; i--) {
+    html += `<span class="cal-day muted">${prevMonthLastDay - i}</span>`;
+  }
 
-  for (let day = 1; day <= 30; day++) {
+  for (let day = 1; day <= daysInMonth; day++) {
     let cls = "cal-day";
-    if (day === 25) cls += " today";
+    if (day === currentDay) cls += " today";
     else if (deadlineDays.has(day)) cls += " deadline";
     html += `<span class="${cls}">${day}</span>`;
   }
@@ -1049,7 +879,7 @@ function renderIssuedDocs() {
       <div class="issued-item">
         <div>
           <strong>${escapeHtml(doc.documentType)}</strong>
-          <div class="caption">${escapeHtml(doc.id)} · ${escapeHtml(doc.requestedAt)} · Código: <strong>${escapeHtml(doc.authCode)}</strong></div>
+          <div class="caption">${escapeHtml(doc.id)} · ${escapeHtml(doc.requestedAt)} · Código: <strong>${escapeHtml(doc.authCode || "-")}</strong></div>
         </div>
         <button class="btn btn-primary btn-sm" type="button" data-view-doc="${doc.id}">Visualizar / PDF</button>
       </div>
@@ -1066,27 +896,33 @@ function renderStaffPanel() {
   const pending = state.requests.filter((r) => r.status !== "Finalizada");
   const highPriority = pending.filter((r) => r.priority === "Alta").length;
   const instantCount = state.requests.filter((r) => r.mode === "instant").length;
+  const tempoMedio = state.indicadores?.tempoMedioAtendimento || "4h 20m";
 
   document.getElementById("staffKpis").innerHTML = `
     <div class="kpi-card">
       <span class="kpi-label">Pedidos na fila</span>
-      <span class="kpi-value">${pending.length}</span>
+      <span class="kpi-value">${state.indicadores?.naFila ?? pending.length}</span>
     </div>
     <div class="kpi-card">
       <span class="kpi-label">Prioridade alta</span>
-      <span class="kpi-value">${highPriority}</span>
+      <span class="kpi-value">${state.indicadores?.prioridadeAlta ?? highPriority}</span>
     </div>
     <div class="kpi-card kpi-highlight">
       <span class="kpi-label">Emissões automáticas</span>
-      <span class="kpi-value">${instantCount}</span>
+      <span class="kpi-value">${state.indicadores?.emissoesAutomaticas ?? instantCount}</span>
     </div>
     <div class="kpi-card">
       <span class="kpi-label">Tempo médio</span>
-      <span class="kpi-value">4h 20m</span>
+      <span class="kpi-value">${escapeHtml(String(tempoMedio))}</span>
     </div>
   `;
 
   const tbody = document.getElementById("staffTableBody");
+  if (!state.requests.length) {
+    tbody.innerHTML = `<tr><td colspan="7" class="caption">Nenhuma solicitação na fila.</td></tr>`;
+    return;
+  }
+
   tbody.innerHTML = state.requests
     .map((r) => {
       const pClass =
@@ -1129,44 +965,35 @@ function renderStaffPanel() {
   });
 }
 
-function advanceOrder(orderId) {
+async function advanceOrder(orderId) {
   const order = state.requests.find((r) => r.id === orderId);
   if (!order) return;
 
-  const staffName = state.account ? `${state.account.name} (Secretaria)` : "Registro Acadêmico";
-
-  if (order.currentStep < 4) {
-    order.currentStep = 4;
-    order.status = "Em análise na secretaria";
-    order.responsible = staffName;
-    addNotification(`Pedido ${order.id} entrou em análise pela secretaria.`, "Status");
-  } else {
-    order.currentStep = 7;
-    order.status = "Finalizada";
-    order.responsible = staffName;
-    order.emittedDate = formatDateShort(new Date());
-    order.authCode = order.authCode || generateAuthCode();
-    addNotification(`Documento ${order.documentType} (${order.id}) liberado com código ${order.authCode}.`, "Emissão");
+  try {
+    if (order.currentStep < 4) {
+      await DocumentosAPI.iniciarAnalise(orderId);
+      showToast(`Pedido ${orderId} entrou em análise.`);
+    } else {
+      await DocumentosAPI.emitir(orderId);
+      showToast(`Documento ${orderId} emitido com sucesso.`);
+    }
+    await refreshBackendData();
+  } catch (erro) {
+    showToast(erro.message || "Não foi possível atualizar o pedido.");
   }
-
-  saveAllRequests();
-  renderAll();
-  showToast(`Pedido ${order.id} atualizado para "${order.status}".`);
 }
 
-function requestCorrection(orderId) {
-  const order = state.requests.find((r) => r.id === orderId);
-  if (!order) return;
+async function requestCorrection(orderId) {
+  const motivo = window.prompt("Informe o motivo da solicitação de correção:");
+  if (!motivo || !motivo.trim()) return;
 
-  order.status = "Correção solicitada";
-  order.currentStep = 3;
-  order.responsible = state.account ? `${state.account.name} (Secretaria)` : "Registro Acadêmico";
-  order.notes = "Secretaria solicitou conferência dos dados complementares antes da emissão.";
-
-  addNotification(`Correção solicitada no pedido ${order.id}.`, "Aviso");
-  saveAllRequests();
-  renderAll();
-  showToast(`Pedido ${order.id} marcado como correção solicitada.`);
+  try {
+    await DocumentosAPI.pedirCorrecao(orderId, motivo.trim());
+    showToast(`Correção solicitada para o pedido ${orderId}.`);
+    await refreshBackendData();
+  } catch (erro) {
+    showToast(erro.message || "Não foi possível solicitar correção.");
+  }
 }
 
 function renderReports() {
@@ -1176,24 +1003,26 @@ function renderReports() {
   });
 
   const maxVal = Math.max(...Object.values(counts), 1);
-  document.getElementById("reportBars").innerHTML = Object.entries(counts)
-    .map(([type, count]) => {
-      const pct = Math.round((count / maxVal) * 100);
-      return `
-        <div class="bar-row">
-          <div class="bar-head"><span>${escapeHtml(type)}</span><strong>${count}</strong></div>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-        </div>
-      `;
-    })
-    .join("");
+  document.getElementById("reportBars").innerHTML = Object.entries(counts).length
+    ? Object.entries(counts)
+        .map(([type, count]) => {
+          const pct = Math.round((count / maxVal) * 100);
+          return `
+            <div class="bar-row">
+              <div class="bar-head"><span>${escapeHtml(type)}</span><strong>${count}</strong></div>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        })
+        .join("")
+    : `<p class="caption">Sem dados suficientes para exibir o gráfico.</p>`;
 
   const total = state.requests.length || 1;
   const autoPct = Math.round((state.requests.filter((r) => r.mode === "instant").length / total) * 100);
 
   document.getElementById("reportMetrics").innerHTML = `
-    <div class="metric-row"><span>Pedidos emitidos automaticamente</span><strong>${autoPct}%</strong></div>
-    <div class="metric-row"><span>Atendimentos 100% digitais</span><strong>${state.requests.length} pedidos</strong></div>
+    <div class="metric-row"><span>Pedidos emitidos automaticamente</span><strong>${state.indicadores?.percentualAutomatico ?? autoPct}%</strong></div>
+    <div class="metric-row"><span>Atendimentos 100% digitais</span><strong>${state.indicadores?.totalAtendimentos ?? state.requests.length} pedidos</strong></div>
     <div class="metric-row"><span>Tempo médio (emissão imediata)</span><strong>Menos de 10 segundos</strong></div>
     <div class="metric-row"><span>Tempo médio (análise da secretaria)</span><strong>1 dia útil</strong></div>
   `;
@@ -1204,6 +1033,8 @@ function renderReports() {
 ========================= */
 function bindChat() {
   const messagesEl = document.getElementById("chatMessages");
+  if (!messagesEl) return;
+
   appendMessage(
     "bot",
     "Olá! Escolha uma das perguntas prontas acima ou digite sua dúvida sobre solicitação de documentos. Se eu não souber responder, passo os contatos da secretaria."
@@ -1213,7 +1044,7 @@ function bindChat() {
     chip.addEventListener("click", () => handleChatMessage(chip.dataset.prompt));
   });
 
-  document.getElementById("chatForm").addEventListener("submit", (e) => {
+  document.getElementById("chatForm")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const input = document.getElementById("chatInput");
     const text = input.value.trim();
@@ -1248,11 +1079,11 @@ function bindModals() {
   document.querySelectorAll("[data-close-modal]").forEach((el) => {
     el.addEventListener("click", () => closeModal(el.dataset.closeModal));
   });
-  document.getElementById("printDocBtn").addEventListener("click", () => window.print());
+  document.getElementById("printDocBtn")?.addEventListener("click", () => window.print());
 }
 
 function closeModal(id) {
-  document.getElementById(id).classList.add("hidden");
+  document.getElementById(id)?.classList.add("hidden");
 }
 
 function buildOfficialHeader(extraLine = "") {
@@ -1284,41 +1115,33 @@ function buildOfficialHeader(extraLine = "") {
 }
 
 function buildOfficialBody(doc) {
+  if (doc.conteudoHtml) {
+    return doc.conteudoHtml;
+  }
+
   const nome = escapeHtml(doc.studentName);
   const mat = escapeHtml(doc.studentCode);
   const cpf = escapeHtml(doc.studentCpf || "000.000.000-00");
-  const curso = escapeHtml(doc.studentCourse || "Bacharelado em Sistemas de Informação");
-  const periodo = escapeHtml(doc.studentPeriod || "6º período");
-  const turno = escapeHtml(doc.studentTurno || "Matutino");
+  const curso = escapeHtml(doc.studentCourse || "Curso Regular");
+  const periodo = escapeHtml(doc.studentPeriod || "Ativo");
+  const turno = escapeHtml(doc.studentTurno || "Integral");
   const email = escapeHtml(doc.studentEmail || "-");
   const dataExtenso = formatDateLong(new Date());
+
+  if (doc.textoOficial) {
+    return `
+      <div class="official-title">${escapeHtml(doc.documentType.toUpperCase())}</div>
+      <div class="official-body"><p>${escapeHtml(doc.textoOficial)}</p></div>
+      <div class="official-date">Machado (MG), ${dataExtenso}.</div>
+    `;
+  }
 
   switch (doc.documentType) {
     case "Declaração de Matrícula":
       return `
         <div class="official-title">DECLARAÇÃO DE MATRÍCULA</div>
         <div class="official-body">
-          <p>Declaramos para os fins que se fizerem necessários que <strong>${nome}</strong>, matrícula <strong>${mat}</strong>, CPF <strong>${cpf}</strong>, é aluno(a) regularmente matriculado(a) no <strong>${periodo}</strong> do curso <strong>${curso}</strong>, no turno <strong>${turno.toLowerCase()}</strong>, desta Instituição de Ensino no período letivo de 2026.2.</p>
-        </div>
-        <div class="official-date">Machado (MG), ${dataExtenso}.</div>
-      `;
-
-    case "Declaração de Duração e Integralização do Curso":
-      return `
-        <div class="official-title">DECLARAÇÃO DE DURAÇÃO E INTEGRALIZAÇÃO DO CURSO</div>
-        <div class="official-body">
-          <p>Declaro, para os devidos fins, que <strong>${nome}</strong>, matrícula <strong>${mat}</strong>, inscrito(a) no CPF <strong>${cpf}</strong>, é aluno(a) regularmente matriculado(a) no Curso de <strong>${curso}</strong>, desta Instituição Federal de Ensino, o qual possui duração regular de <strong>8 períodos/séries</strong>.</p>
-          <p>Informamos ainda que no 2º semestre letivo de 2026 o(a) referido(a) estudante cursa o <strong>${periodo}</strong>.</p>
-        </div>
-        <div class="official-date">Machado (MG), ${dataExtenso}.</div>
-      `;
-
-    case "Atestado de Frequência":
-      return `
-        <div class="official-title">ATESTADO DE FREQUÊNCIA</div>
-        <div class="official-body">
-          <p>Declaramos para os fins que se fizerem necessários que <strong>${nome}</strong>, matrícula <strong>${mat}</strong>, é regularmente matriculado(a) no curso <strong>${curso}</strong>, turno <strong>${turno}</strong>, desta Instituição de Ensino no período letivo de 2026.2.</p>
-          <p>Declaramos ainda que <strong>${nome}</strong> está frequentando regularmente as aulas, e que até o momento não se ausentou por 30 (trinta) dias consecutivos, para fins do disposto no art. 2º, III, do Decreto 16577/02.</p>
+          <p>Declaramos para os fins que se fizerem necessários que <strong>${nome}</strong>, matrícula <strong>${mat}</strong>, CPF <strong>${cpf}</strong>, é aluno(a) regularmente matriculado(a) no <strong>${periodo}</strong> do curso <strong>${curso}</strong>, no turno <strong>${turno.toLowerCase()}</strong>, desta Instituição de Ensino.</p>
         </div>
         <div class="official-date">Machado (MG), ${dataExtenso}.</div>
       `;
@@ -1329,9 +1152,8 @@ function buildOfficialBody(doc) {
         <div class="official-section-title">Dados Institucionais</div>
         <table class="official-table">
           <tbody>
-            <tr><th>Matrícula</th><td>${mat}</td><th>Ano/Período Letivo</th><td>2026/2</td></tr>
+            <tr><th>Matrícula</th><td>${mat}</td><th>Instituição</th><td>IFSULDEMINAS - Campus Machado</td></tr>
             <tr><th>Curso</th><td colspan="3">${curso}</td></tr>
-            <tr><th>Instituição</th><td>IFSULDEMINAS - Campus Machado</td><th>Modalidade</th><td>Bacharelado</td></tr>
             <tr><th>Turno</th><td>${turno}</td><th>Período Atual</th><td>${periodo}</td></tr>
           </tbody>
         </table>
@@ -1343,58 +1165,6 @@ function buildOfficialBody(doc) {
           </tbody>
         </table>
         <div class="official-date">Machado (MG), ${formatDateShort(new Date())}</div>
-      `;
-
-    case "Comprovante de Situação do Aluno":
-      return `
-        <div class="official-title">COMPROVANTE DE SITUAÇÃO DO ALUNO</div>
-        <div class="official-section-title">Dados Institucionais</div>
-        <table class="official-table">
-          <tbody>
-            <tr><th>Nome</th><td>${nome}</td><th>Matrícula</th><td>${mat}</td></tr>
-            <tr><th>Curso</th><td colspan="3">${curso}</td></tr>
-            <tr><th>Modalidade</th><td>Bacharelado</td><th>Nível de Ensino</th><td>Graduação</td></tr>
-            <tr><th>Período Atual</th><td>${periodo}</td><th>Turno</th><td>${turno}</td></tr>
-            <tr><th>Situação de Matrícula</th><td><strong>Matriculado</strong></td><th>I.R.A.</th><td>8,38</td></tr>
-          </tbody>
-        </table>
-        <div class="official-section-title">Histórico de Procedimentos</div>
-        <p style="font-size:12.5px;">Nenhum procedimento administrativo pendente até o momento.</p>
-        <div class="official-date">Machado (MG), ${dataExtenso}.</div>
-      `;
-
-    case "Histórico Escolar para Simples Conferência":
-      return `
-        <div class="official-title">HISTÓRICO ESCOLAR PARA SIMPLES CONFERÊNCIA</div>
-        <div class="official-section-title">Dados Acadêmicos</div>
-        <table class="official-table">
-          <tbody>
-            <tr><th>Nome</th><td>${nome}</td><th>CPF</th><td>${cpf}</td></tr>
-            <tr><th>Matrícula</th><td>${mat}</td><th>Situação</th><td>Matriculado</td></tr>
-            <tr><th>Curso</th><td>${curso}</td><th>Período Atual</th><td>${periodo}</td></tr>
-          </tbody>
-        </table>
-        <div class="official-section-title">Componentes Curriculares</div>
-        <table class="official-table">
-          <thead>
-            <tr><th>Período</th><th>Cód.</th><th>Componente Curricular</th><th>C.H.</th><th>Nota</th><th>Freq.</th><th>Situação</th></tr>
-          </thead>
-          <tbody>
-            ${SAMPLE_CURRICULUM.map(
-              (c) => `<tr><td>${c.periodo}</td><td>${c.codigo}</td><td>${c.nome}</td><td>${c.ch}</td><td>${c.nota}</td><td>${c.freq}</td><td>${c.situacao}</td></tr>`
-            ).join("")}
-          </tbody>
-        </table>
-        <div class="official-section-title">Quadro Resumo</div>
-        <table class="official-table">
-          <thead>
-            <tr><th>CH Obrigatória (Prev. / Cump.)</th><th>CH Ativ. Complementar</th><th>CH Estágio Obr.</th><th>CH Total (Prev. / Cump.)</th><th>I.R.A.</th></tr>
-          </thead>
-          <tbody>
-            <tr><td>2665,0 / 1740,0</td><td>100,0 / 100,0</td><td>200,0 / 0,0</td><td>3025,0 / 1840,0</td><td><strong>8,38</strong></td></tr>
-          </tbody>
-        </table>
-        <p style="font-size:11.5px; color:#4B5563;">Obs.: A escala de notas utilizada é de 0 a 10 pontos, sendo o mínimo necessário para aprovação de 6 pontos. Documento para simples conferência e uso interno no IFSULDEMINAS.</p>
       `;
 
     default:
@@ -1409,44 +1179,51 @@ function buildOfficialBody(doc) {
   }
 }
 
-function buildValidationUrl(doc) {
-  const base =
-    window.location.protocol === "http:" || window.location.protocol === "https:"
-      ? `${window.location.origin}${window.location.pathname}`
-      : "https://portal.mch.ifsuldeminas.edu.br/autenticar";
-
-  const params = new URLSearchParams({
-    validar: doc.authCode,
-    tipo: doc.documentType,
-    titular: doc.studentName,
-    mat: doc.studentCode,
-    data: doc.emittedDate || formatDateShort(new Date())
-  });
-
+function buildValidationUrl(authCode) {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  const params = new URLSearchParams({ validar: authCode });
   return `${base}?${params.toString()}`;
 }
 
-function openDocumentModal(orderId) {
-  const doc = state.requests.find((r) => r.id === orderId);
-  if (!doc) return;
+async function openDocumentModal(orderId) {
+  const baseDoc = state.requests.find((r) => r.id === orderId);
+  if (!baseDoc) return;
 
-  const extraHeader =
-    doc.documentType === "Histórico Escolar para Simples Conferência"
-      ? "Ato de Recredenciamento Institucional: Portaria nº 638, DOU 18/05/2017 · Código INEP: 31170674 · Código e-MEC: 1313407"
-      : "";
+  let doc = { ...baseDoc };
+  try {
+    const apiDoc = await DocumentosAPI.documento(orderId);
+    if (apiDoc) {
+      doc = {
+        ...doc,
+        documentType: apiDoc.tipoNome || doc.documentType,
+        studentName: apiDoc.titular || doc.studentName,
+        studentCode: apiDoc.matricula || doc.studentCode,
+        studentCpf: formatCpf(apiDoc.cpf || doc.studentCpf),
+        studentCourse: apiDoc.curso || doc.studentCourse,
+        studentPeriod: apiDoc.periodo || doc.studentPeriod,
+        studentTurno: apiDoc.turno || doc.studentTurno,
+        emittedDate: apiDoc.emitidoEm ? formatApiDateTime(apiDoc.emitidoEm, true) : doc.emittedDate,
+        authCode: apiDoc.codigoAutenticacao || apiDoc.codigoValidacao || doc.authCode,
+        textoOficial: apiDoc.texto || apiDoc.conteudo || "",
+        conteudoHtml: apiDoc.html || ""
+      };
+    }
+  } catch (erro) {
+    console.warn("Usando metadados locais do pedido para renderizar:", erro.message);
+  }
 
   const emittedDate = doc.emittedDate || formatDateShort(new Date());
-  const validationUrl = buildValidationUrl(doc);
+  const validationUrl = buildValidationUrl(doc.authCode);
 
   document.getElementById("docModalBody").innerHTML = `
     <div class="official-sheet">
-      ${buildOfficialHeader(extraHeader)}
+      ${buildOfficialHeader()}
       ${buildOfficialBody(doc)}
 
       <div class="official-auth-box">
         <div class="official-auth-text">
           <strong>Código para autenticação:</strong>
-          <div class="official-auth-code">${escapeHtml(doc.authCode)}</div>
+          <div class="official-auth-code">${escapeHtml(doc.authCode || "-")}</div>
           Documento emitido pelo <strong>IF Conect</strong>. Aponte a câmera do celular para o QR Code ao lado ou informe o código na aba de validação eletrônica.<br>
           <strong>Tipo de Documento:</strong> ${escapeHtml(doc.documentType)} · <strong>Data da Emissão:</strong> ${escapeHtml(emittedDate)}
         </div>
@@ -1462,7 +1239,7 @@ function openDocumentModal(orderId) {
 
   const qrContainer = document.getElementById("docQrContainer");
   qrContainer.innerHTML = "";
-  if (typeof QRCode !== "undefined") {
+  if (typeof QRCode !== "undefined" && doc.authCode) {
     new QRCode(qrContainer, {
       text: validationUrl,
       width: 112,
@@ -1472,7 +1249,7 @@ function openDocumentModal(orderId) {
       correctLevel: QRCode.CorrectLevel.M
     });
   } else {
-    qrContainer.innerHTML = `<span class="caption">Chave: ${escapeHtml(doc.authCode)}</span>`;
+    qrContainer.innerHTML = `<span class="caption">Chave: ${escapeHtml(doc.authCode || "-")}</span>`;
   }
 
   document.getElementById("docModal").classList.remove("hidden");
@@ -1495,49 +1272,24 @@ function formatDateLong(date) {
 
 function escapeHtml(str) {
   return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, """);
 }
 
 function showToast(msg) {
   const toast = document.getElementById("toast");
+  if (!toast) return;
   toast.textContent = msg;
   toast.classList.remove("hidden");
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => toast.classList.add("hidden"), 2800);
 }
+
 /* =========================
    AUTENTICAÇÃO PÚBLICA NA TELA DE LOGIN
 ========================= */
-const PUBLIC_SAMPLE_CODES = [
-  {
-    authCode: "18B228",
-    documentType: "Declaração de Matrícula",
-    studentName: "Mariana Souza Mendes",
-    studentCode: "20241940088",
-    emittedDate: "25/11/2026",
-    id: "DOC-2026-101"
-  },
-  {
-    authCode: "195377",
-    documentType: "Declaração de Duração e Integralização do Curso",
-    studentName: "Mariana Souza Mendes",
-    studentCode: "20241940088",
-    emittedDate: "25/11/2026",
-    id: "DOC-2026-104"
-  },
-  {
-    authCode: "C29BEA",
-    documentType: "Comprovante de Situação do Aluno",
-    studentName: "Mariana Souza Mendes",
-    studentCode: "20241940088",
-    emittedDate: "25/11/2026",
-    id: "DOC-2026-105"
-  }
-];
-
 function bindLoginVerify() {
   const form = document.getElementById("loginVerifyForm");
   const input = document.getElementById("loginVerifyCode");
@@ -1548,7 +1300,7 @@ function bindLoginVerify() {
     input.value = input.value.toUpperCase().replace(/[^A-Z0-9-]/g, "");
   });
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     const code = input.value.trim().toUpperCase();
 
@@ -1558,23 +1310,28 @@ function bindLoginVerify() {
       return;
     }
 
-    const found =
-      state.requests.find((r) => r.authCode && r.authCode.toUpperCase() === code) ||
-      PUBLIC_SAMPLE_CODES.find((r) => r.authCode === code);
+    resultBox.className = "validation-result";
+    resultBox.innerHTML = `<span class="caption">Consultando autenticidade...</span>`;
 
-    if (found) {
-      resultBox.className = "validation-result valid";
-      resultBox.innerHTML = `
-        <strong>Documento autêntico</strong>
-        <p style="margin-top:6px;">
-          <strong>Tipo:</strong> ${escapeHtml(found.documentType)}<br>
-          <strong>Titular:</strong> ${escapeHtml(found.studentName)} (${escapeHtml(found.studentCode)})<br>
-          <strong>Emissão:</strong> ${escapeHtml(found.emittedDate || found.requestedAt)} · <strong>Protocolo:</strong> ${escapeHtml(found.id)}
-        </p>
-      `;
-    } else {
+    try {
+      const res = await DocumentosAPI.validarDocumento(code);
+      if (res && res.valido) {
+        resultBox.className = "validation-result valid";
+        resultBox.innerHTML = `
+          <strong>Documento autêntico</strong>
+          <p style="margin-top:6px;">
+            <strong>Tipo:</strong> ${escapeHtml(res.tipoNome || res.tipo || "-")}<br>
+            <strong>Titular:</strong> ${escapeHtml(res.titular || "-")} (${escapeHtml(res.matricula || "-")})<br>
+            <strong>Emissão:</strong> ${escapeHtml(formatApiDateTime(res.emitidoEm, true))} · <strong>Protocolo:</strong> ${escapeHtml(res.protocolo || "-")}
+          </p>
+        `;
+      } else {
+        resultBox.className = "validation-result invalid";
+        resultBox.innerHTML = `<strong>Código não localizado.</strong> Verifique se o código "${escapeHtml(code)}" foi digitado corretamente ou contate a secretaria.`;
+      }
+    } catch (erro) {
       resultBox.className = "validation-result invalid";
-      resultBox.innerHTML = `<strong>Código não localizado.</strong> Verifique se o código "${escapeHtml(code)}" foi digitado corretamente ou contate a secretaria.`;
+      resultBox.innerHTML = `<strong>Erro ao consultar:</strong> ${escapeHtml(erro.message)}`;
     }
   });
 }
