@@ -633,7 +633,18 @@ function renderProfile() {
   document.getElementById("autoCode").textContent = prof.code;
   document.getElementById("autoProfile").textContent = `${prof.course} (${prof.period})`;
   document.getElementById("autoCpf").textContent = acc.cpf;
-  document.getElementById("autoEmail").textContent = prof.email;
+  const emailAtual = (prof.email || "").trim();
+  const autoEmailEl = document.getElementById("autoEmail");
+  const contactEmailInput = document.getElementById("contactEmailInput");
+  if (emailAtual && emailAtual !== "-") {
+    autoEmailEl.textContent = emailAtual;
+    autoEmailEl.classList.remove("hidden");
+    contactEmailInput?.classList.add("hidden");
+  } else {
+    autoEmailEl.textContent = "-";
+    autoEmailEl.classList.add("hidden");
+    contactEmailInput?.classList.remove("hidden");
+  }
 }
 
 /* =========================
@@ -660,6 +671,11 @@ function bindForms() {
     const tipo = docTypeSelect.value;
     const finalidade = document.getElementById("docPurpose").value;
     const observacoes = document.getElementById("docNotes").value.trim();
+    const contactEmailInput = document.getElementById("contactEmailInput");
+    const emailDigitado =
+      contactEmailInput && !contactEmailInput.classList.contains("hidden")
+        ? contactEmailInput.value.trim()
+        : "";
     const alertBox = document.getElementById("formAlert");
     const submitBtn = e.target.querySelector('button[type="submit"]');
 
@@ -672,12 +688,22 @@ function bindForms() {
 
     if (submitBtn) submitBtn.disabled = true;
 
+    const obsComEmail = emailDigitado
+      ? `[EMAIL:${emailDigitado}] ${observacoes}`.trim()
+      : observacoes;
+
     try {
       const criada = await DocumentosAPI.criarSolicitacao({
         tipo,
         finalidade,
-        observacoes
+        observacoes: obsComEmail
       });
+
+      if (emailDigitado) {
+        const prof = currentProfile();
+        if (prof) prof.email = emailDigitado;
+        renderProfile();
+      }
 
       const mapeada = mapSolicitacaoFromApi(criada);
       state.selectedOrderId = mapeada.id;
