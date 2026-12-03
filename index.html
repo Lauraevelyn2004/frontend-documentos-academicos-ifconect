@@ -11,14 +11,14 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- TELA NEUTRA DE REDIRECIONAMENTO SSO (ETAPA 2) -->
+ <!-- TELA NEUTRA DE REDIRECIONAMENTO SSO (ETAPA 2) -->
   <section id="ssoLoadingScreen" class="auth-screen" aria-label="Conectando ao IFSISTEM">
     <div class="auth-card verify-card sso-loading-card">
       <div class="auth-brand" style="justify-content:center;">
         <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-verify" />
       </div>
       <div class="sso-spinner" aria-hidden="true"></div>
-      <p id="ssoLoadingMessage" class="caption" role="status">Verificando sessão...</p>
+      <p id="ssoLoadingMessage" class="caption hidden" role="status"></p>
       <div id="ssoErrorActions" class="hidden" style="display:flex;flex-direction:column;gap:10px;width:100%;">
         <button id="ssoRetryBtn" class="btn btn-primary btn-full" type="button">Tentar novamente</button>
         <a href="https://ifsistem-portal.onrender.com" class="btn btn-secondary btn-full" style="text-decoration:none;">Voltar ao portal</a>

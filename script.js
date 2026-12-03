@@ -199,7 +199,9 @@ async function executarValidacaoPublica(code) {
 function bindSsoRetry() {
   document.getElementById("ssoRetryBtn")?.addEventListener("click", async () => {
     document.getElementById("ssoErrorActions")?.classList.add("hidden");
-    document.getElementById("ssoLoadingMessage").textContent = "Conectando ao IFSISTEM…";
+    const msgEl = document.getElementById("ssoLoadingMessage");
+    msgEl.textContent = "Conectando ao IFSISTEM…";
+    msgEl.classList.remove("hidden");
     await IfsistemSSO.login();
   });
 }
@@ -208,10 +210,12 @@ async function redirectToSsoLogin() {
   hideAllScreens();
   document.getElementById("ssoLoadingScreen").classList.remove("hidden");
   const msgEl = document.getElementById("ssoLoadingMessage");
-  msgEl.textContent = "Redirecionando para o login institucional...";
+  msgEl.textContent = "";
+  msgEl.classList.add("hidden");
 
   const timer = setTimeout(() => {
     msgEl.textContent = "Conectando ao IFSISTEM…";
+    msgEl.classList.remove("hidden");
   }, 5000);
 
   try {
@@ -220,6 +224,7 @@ async function redirectToSsoLogin() {
   } catch (erro) {
     clearTimeout(timer);
     msgEl.textContent = erro?.message || "Não foi possível conectar ao IFSISTEM.";
+    msgEl.classList.remove("hidden");
     document.getElementById("ssoErrorActions")?.classList.remove("hidden");
   }
 }
@@ -228,9 +233,12 @@ async function startSsoSessionFlow() {
   hideAllScreens();
   document.getElementById("ssoLoadingScreen").classList.remove("hidden");
   const msgEl = document.getElementById("ssoLoadingMessage");
+  msgEl.textContent = "";
+  msgEl.classList.add("hidden");
 
   const slowTimer = setTimeout(() => {
     msgEl.textContent = "Conectando ao IFSISTEM…";
+    msgEl.classList.remove("hidden");
   }, 5000);
 
   try {
@@ -264,6 +272,7 @@ async function startSsoSessionFlow() {
       return;
     }
     msgEl.textContent = erro?.message || "Não foi possível carregar sua sessão.";
+    msgEl.classList.remove("hidden");
     document.getElementById("ssoErrorActions")?.classList.remove("hidden");
   }
 }
