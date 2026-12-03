@@ -1,4 +1,5 @@
 const PROFILE_STORAGE_KEY = "if_conect_active_profile_idx_v1";
+const SAVED_ROUTE_KEY = "ifconect_rota_apos_login";
 
 const STEPS = [
   "Aluno solicita",
@@ -11,10 +12,10 @@ const STEPS = [
 ];
 
 const ROLE_META = {
-  student: { area: "ÁREA DO ESTUDANTE", label: "Estudante", tag: "Vínculo Discente" },
-  alumni: { area: "ÁREA DO EGRESSO", label: "Egresso", tag: "Ex-aluno" },
+  student: { area: "SOLICITAÇÃO DE DOCUMENTOS · ALUNO", label: "Estudante", tag: "Vínculo Discente" },
+  alumni: { area: "SOLICITAÇÃO DE DOCUMENTOS · EGRESSO", label: "Egresso", tag: "Ex-aluno" },
   staff: { area: "ÁREA DA SECRETARIA", label: "Secretaria Acadêmica", tag: "Vínculo Servidor" },
-  coordinator: { area: "COORDENAÇÃO DE CURSO", label: "Coordenador de Curso", tag: "Coordenação" }
+  coordinator: { area: "ÁREA DA SECRETARIA · COORDENAÇÃO", label: "Coordenador de Curso", tag: "Coordenação" }
 };
 
 const FAQ_RESPONSES = [
@@ -60,21 +61,25 @@ let state = {
   requests: [],
   indicadores: null,
   selectedOrderId: null,
+  correctionOrderId: null,
   notifications: []
 };
 
 document.addEventListener("DOMContentLoaded", async () => {
   updateDateHeader();
-  bindLoginScreen();
-  bindLoginVerify();
+  bindPublicVerify();
+  bindSsoRetry();
   bindProfileSelect();
   bindNavigation();
   bindForms();
   bindChat();
   bindModals();
 
-  checkQrNoticeInUrl();
-  await restoreSessionOrShowLogin();
+  if (checkPublicVerifyRoute()) {
+    return;
+  }
+
+  await startSsoSessionFlow();
 });
 
 function updateDateHeader() {
@@ -109,71 +114,136 @@ function formatCpf(raw) {
 }
 
 function hideAllScreens() {
+  document.getElementById("ssoLoadingScreen")?.classList.add("hidden");
   document.getElementById("publicVerifyScreen")?.classList.add("hidden");
-  document.getElementById("loginScreen")?.classList.add("hidden");
   document.getElementById("profileSelectScreen")?.classList.add("hidden");
   document.getElementById("appShell")?.classList.add("hidden");
 }
 
-function checkQrNoticeInUrl() {
+/* =========================
+   VALIDAÇÃO PÚBLICA (QR CODE)
+========================= */
+function checkPublicVerifyRoute() {
   const params = new URLSearchParams(window.location.search);
   const codeParam = params.get("validar") || params.get("codigo");
-  const refParam = params.get("ref");
+  const isVerifyPage = params.has("validar") || params.has("codigo") || params.has("autenticar");
 
-  if (codeParam || refParam) {
-    const notice = document.getElementById("loginQrNotice");
-    if (notice) notice.classList.remove("hidden");
+  if (!isVerifyPage) return false;
 
-    const input = document.getElementById("loginVerifyCode");
-    if (input && codeParam) {
-      input.value = codeParam.toUpperCase();
+  hideAllScreens();
+  document.getElementById("publicVerifyScreen").classList.remove("hidden");
+
+  const input = document.getElementById("publicVerifyCode");
+  if (input && codeParam) {
+    input.value = codeParam.toUpperCase();
+    executarValidacaoPublica(codeParam.toUpperCase());
+  }
+  return true;
+}
+
+function bindPublicVerify() {
+  const form = document.getElementById("publicVerifyForm");
+  const input = document.getElementById("publicVerifyCode");
+
+  input?.addEventListener("input", () => {
+    input.value = input.value.toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  });
+
+  form?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = input.value.trim().toUpperCase();
+    if (!code) return;
+    await executarValidacaoPublica(code);
+  });
+
+  document.getElementById("goToPortalSystemBtn")?.addEventListener("click", async () => {
+    history.replaceState(null, "", location.pathname);
+    await startSsoSessionFlow();
+  });
+}
+
+async function executarValidacaoPublica(code) {
+  const resultBox = document.getElementById("publicVerifyContent");
+  if (!resultBox) return;
+
+  resultBox.className = "validation-result";
+  resultBox.classList.remove("hidden");
+  resultBox.innerHTML = `<span class="caption">Consultando autenticidade...</span>`;
+
+  try {
+    const res = await DocumentosAPI.validarDocumento(code);
+    if (res && res.valido) {
+      resultBox.classList.add("valid");
+      resultBox.innerHTML = `
+        <strong>Documento válido e autêntico</strong>
+        <p style="margin-top:6px;">
+          <strong>Tipo:</strong> ${escapeHtml(res.tipoNome || res.tipo || "-")}<br>
+          <strong>Titular:</strong> ${escapeHtml(res.titular || "-")} (${escapeHtml(res.matricula || "-")})<br>
+          <strong>Data da emissão:</strong> ${escapeHtml(formatApiDateTime(res.emitidoEm, true))}<br>
+          <strong>Protocolo:</strong> ${escapeHtml(res.protocolo || "-")}
+        </p>
+      `;
+    } else {
+      resultBox.classList.add("invalid");
+      resultBox.innerHTML = `<strong>Código não localizado.</strong> Verifique se o código "${escapeHtml(code)}" foi digitado corretamente.`;
     }
+  } catch (erro) {
+    resultBox.classList.add("invalid");
+    resultBox.innerHTML = `<strong>Erro na verificação:</strong> ${escapeHtml(erro.message)}`;
   }
 }
 
 /* =========================
-   LOGIN SSO (IFSISTEM-AUTH)
+   LOGIN ÚNICO DIRETO (ETAPA 2)
 ========================= */
-function bindLoginScreen() {
-  const form = document.getElementById("loginScreenForm");
-  if (!form) return;
-
-  // Esconde campos locais antigos de CPF/senha/demo, pois a autenticação agora é via IFSISTEM SSO
-  form.querySelectorAll(".form-group").forEach((g) => g.classList.add("hidden"));
-  document.querySelector(".auth-divider")?.classList.add("hidden");
-  document.querySelector(".demo-buttons")?.classList.add("hidden");
-
-  const submitBtn = form.querySelector('button[type="submit"]');
-  if (submitBtn) {
-    submitBtn.textContent = "Entrar com IFSISTEM";
-  }
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const errBox = document.getElementById("loginErrorBox");
-    errBox?.classList.add("hidden");
-
-    try {
-      await IfsistemSSO.login();
-    } catch (erro) {
-      if (errBox) {
-        errBox.textContent = erro.message || "Não foi possível iniciar o login no IFSISTEM.";
-        errBox.classList.remove("hidden");
-      }
-    }
+function bindSsoRetry() {
+  document.getElementById("ssoRetryBtn")?.addEventListener("click", async () => {
+    document.getElementById("ssoErrorActions")?.classList.add("hidden");
+    document.getElementById("ssoLoadingMessage").textContent = "Conectando ao IFSISTEM…";
+    await IfsistemSSO.login();
   });
 }
 
-async function restoreSessionOrShowLogin() {
+async function redirectToSsoLogin() {
+  hideAllScreens();
+  document.getElementById("ssoLoadingScreen").classList.remove("hidden");
+  const msgEl = document.getElementById("ssoLoadingMessage");
+  msgEl.textContent = "Redirecionando para o login institucional...";
+
+  const timer = setTimeout(() => {
+    msgEl.textContent = "Conectando ao IFSISTEM…";
+  }, 5000);
+
+  try {
+    sessionStorage.setItem(SAVED_ROUTE_KEY, location.pathname + location.search);
+    await IfsistemSSO.login();
+  } catch (erro) {
+    clearTimeout(timer);
+    msgEl.textContent = erro?.message || "Não foi possível conectar ao IFSISTEM.";
+    document.getElementById("ssoErrorActions")?.classList.remove("hidden");
+  }
+}
+
+async function startSsoSessionFlow() {
+  hideAllScreens();
+  document.getElementById("ssoLoadingScreen").classList.remove("hidden");
+  const msgEl = document.getElementById("ssoLoadingMessage");
+
+  const slowTimer = setTimeout(() => {
+    msgEl.textContent = "Conectando ao IFSISTEM…";
+  }, 5000);
+
   try {
     const token = await IfsistemSSO.getToken();
     if (!token) {
-      hideAllScreens();
-      document.getElementById("loginScreen").classList.remove("hidden");
+      clearTimeout(slowTimer);
+      await redirectToSsoLogin();
       return;
     }
 
     const me = await DocumentosAPI.eu();
+    clearTimeout(slowTimer);
+
     const ssoUser = IfsistemSSO.usuario() || {};
     const account = mapMeToAccount(me, ssoUser);
 
@@ -188,9 +258,13 @@ async function restoreSessionOrShowLogin() {
       await enterApp(account, account.profiles[0]);
     }
   } catch (erro) {
-    console.error("Falha ao restaurar sessão:", erro);
-    hideAllScreens();
-    document.getElementById("loginScreen").classList.remove("hidden");
+    clearTimeout(slowTimer);
+    if (erro?.status === 401) {
+      await redirectToSsoLogin();
+      return;
+    }
+    msgEl.textContent = erro?.message || "Não foi possível carregar sua sessão.";
+    document.getElementById("ssoErrorActions")?.classList.remove("hidden");
   }
 }
 
@@ -206,7 +280,7 @@ function mapMeToAccount(me, ssoUser) {
   } else {
     rawProfiles = [
       {
-        perfil: me.perfil || ssoUser.perfil || "ESTUDANTE",
+        perfil: me.perfil || ssoUser.perfil || "ALUNO",
         matricula: me.matricula || me.siape || me.registro || ssoUser.cpf || "-",
         curso: me.curso || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Registro Acadêmico / Secretaria" : "Curso Regular"),
         periodo: me.periodo || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Servidor" : "Ativo"),
@@ -293,14 +367,25 @@ async function enterApp(account, profile) {
 
 async function logout() {
   sessionStorage.removeItem(PROFILE_STORAGE_KEY);
+  sessionStorage.removeItem(SAVED_ROUTE_KEY);
   state.account = null;
   state.activeProfile = null;
-  try {
-    await IfsistemSSO.logout();
-  } catch {
-    hideAllScreens();
-    document.getElementById("loginScreen").classList.remove("hidden");
+  await IfsistemSSO.logout();
+}
+
+/* =========================
+   TRATAMENTO DE ERROS API (401 / 403)
+========================= */
+async function handleApiError(erro, fallbackMsg) {
+  if (erro?.status === 401) {
+    await redirectToSsoLogin();
+    return;
   }
+  if (erro?.status === 403) {
+    showToast("Seu perfil não tem acesso a esta ação.");
+    return;
+  }
+  showToast(erro?.message || fallbackMsg);
 }
 
 /* =========================
@@ -312,10 +397,8 @@ async function refreshBackendData() {
 
   try {
     const [tiposResp, pedidosResp, notifResp, indResp] = await Promise.all([
-      DocumentosAPI.tipos().catch(() => []),
-      staff
-        ? DocumentosAPI.fila({ page: 0, size: 100 }).catch(() => [])
-        : DocumentosAPI.minhas().catch(() => []),
+      DocumentosAPI.tipos(),
+      staff ? DocumentosAPI.fila({ page: 0, size: 100 }) : DocumentosAPI.minhas(),
       DocumentosAPI.notificacoes().catch(() => []),
       staff ? DocumentosAPI.indicadores().catch(() => null) : Promise.resolve(null)
     ]);
@@ -343,8 +426,7 @@ async function refreshBackendData() {
     populateFinalidadesSelect();
     renderAll();
   } catch (erro) {
-    console.error("Erro ao carregar dados do back-end:", erro);
-    showToast(erro.message || "Erro ao sincronizar dados com o servidor.");
+    await handleApiError(erro, "Erro ao sincronizar dados com o servidor.");
   }
 }
 
@@ -362,7 +444,6 @@ function mapSolicitacaoFromApi(item) {
 
   const rawStatus = String(item.status || "").toUpperCase();
   const statusLabel = statusMap[rawStatus] || item.statusDescricao || item.status || "Aguardando validação";
-  const isFinalizada = statusLabel === "Finalizada";
 
   const stepMap = {
     "Aguardando validação": 3,
@@ -417,7 +498,12 @@ function formatApiDateTime(value, onlyDate = false) {
 
 function populateDocTypesSelect() {
   const select = document.getElementById("docType");
-  if (!select || !state.tiposDocumento.length) return;
+  if (!select) return;
+
+  if (!state.tiposDocumento.length) {
+    select.innerHTML = `<option value="">Nenhum tipo de documento disponível</option>`;
+    return;
+  }
 
   const currentVal = select.value;
   select.innerHTML =
@@ -601,7 +687,14 @@ function bindForms() {
         showToast("Solicitação encaminhada para a secretaria.");
       }
     } catch (erro) {
-      alertBox.textContent = erro.message || "Não foi possível registrar a solicitação.";
+      if (erro?.status === 401) {
+        await redirectToSsoLogin();
+        return;
+      }
+      alertBox.textContent =
+        erro?.status === 403
+          ? "Seu perfil não tem acesso a esta ação."
+          : erro.message || "Não foi possível registrar a solicitação.";
       alertBox.classList.remove("hidden");
     } finally {
       if (submitBtn) submitBtn.disabled = false;
@@ -619,7 +712,7 @@ function bindForms() {
       renderHomeKpis();
       showToast("Notificações marcadas como lidas.");
     } catch (erro) {
-      showToast(erro.message || "Erro ao marcar notificações.");
+      await handleApiError(erro, "Erro ao marcar notificações.");
     }
   });
 
@@ -664,6 +757,36 @@ function bindForms() {
   document.getElementById("copyEmailBtn")?.addEventListener("click", () => {
     navigator.clipboard?.writeText("secretaria.academica@ifsuldeminas.edu.br");
     showToast("E-mail da secretaria copiado.");
+  });
+
+  document.getElementById("correctionForm")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const motivo = document.getElementById("correctionReasonInput").value.trim();
+    const alertBox = document.getElementById("correctionAlert");
+
+    if (!motivo) {
+      alertBox.textContent = "Informe o motivo da solicitação de correção.";
+      alertBox.classList.remove("hidden");
+      return;
+    }
+    alertBox.classList.add("hidden");
+
+    try {
+      await DocumentosAPI.pedirCorrecao(state.correctionOrderId, motivo);
+      closeModal("correctionModal");
+      showToast(`Correção solicitada para o pedido ${state.correctionOrderId}.`);
+      await refreshBackendData();
+    } catch (erro) {
+      if (erro?.status === 401) {
+        await redirectToSsoLogin();
+        return;
+      }
+      alertBox.textContent =
+        erro?.status === 403
+          ? "Seu perfil não tem acesso a esta ação."
+          : erro.message || "Não foi possível solicitar correção.";
+      alertBox.classList.remove("hidden");
+    }
   });
 }
 
@@ -957,7 +1080,7 @@ function renderStaffPanel() {
   });
 
   tbody.querySelectorAll("[data-correction]").forEach((btn) => {
-    btn.addEventListener("click", () => requestCorrection(btn.dataset.correction));
+    btn.addEventListener("click", () => openCorrectionModal(btn.dataset.correction));
   });
 
   tbody.querySelectorAll("[data-staff-doc]").forEach((btn) => {
@@ -979,21 +1102,16 @@ async function advanceOrder(orderId) {
     }
     await refreshBackendData();
   } catch (erro) {
-    showToast(erro.message || "Não foi possível atualizar o pedido.");
+    await handleApiError(erro, "Não foi possível atualizar o pedido.");
   }
 }
 
-async function requestCorrection(orderId) {
-  const motivo = window.prompt("Informe o motivo da solicitação de correção:");
-  if (!motivo || !motivo.trim()) return;
-
-  try {
-    await DocumentosAPI.pedirCorrecao(orderId, motivo.trim());
-    showToast(`Correção solicitada para o pedido ${orderId}.`);
-    await refreshBackendData();
-  } catch (erro) {
-    showToast(erro.message || "Não foi possível solicitar correção.");
-  }
+function openCorrectionModal(orderId) {
+  state.correctionOrderId = orderId;
+  document.getElementById("correctionOrderLabel").textContent = orderId;
+  document.getElementById("correctionReasonInput").value = "";
+  document.getElementById("correctionAlert")?.classList.add("hidden");
+  document.getElementById("correctionModal").classList.remove("hidden");
 }
 
 function renderReports() {
@@ -1209,7 +1327,10 @@ async function openDocumentModal(orderId) {
       };
     }
   } catch (erro) {
-    console.warn("Usando metadados locais do pedido para renderizar:", erro.message);
+    if (erro?.status === 401) {
+      await redirectToSsoLogin();
+      return;
+    }
   }
 
   const emittedDate = doc.emittedDate || formatDateShort(new Date());
@@ -1285,53 +1406,4 @@ function showToast(msg) {
   toast.classList.remove("hidden");
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => toast.classList.add("hidden"), 2800);
-}
-
-/* =========================
-   AUTENTICAÇÃO PÚBLICA NA TELA DE LOGIN
-========================= */
-function bindLoginVerify() {
-  const form = document.getElementById("loginVerifyForm");
-  const input = document.getElementById("loginVerifyCode");
-  const resultBox = document.getElementById("loginVerifyResult");
-  if (!form || !input || !resultBox) return;
-
-  input.addEventListener("input", () => {
-    input.value = input.value.toUpperCase().replace(/[^A-Z0-9-]/g, "");
-  });
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const code = input.value.trim().toUpperCase();
-
-    if (!code) {
-      resultBox.className = "validation-result invalid";
-      resultBox.innerHTML = "<strong>Informe um código.</strong> Digite o código de autenticação impresso no documento.";
-      return;
-    }
-
-    resultBox.className = "validation-result";
-    resultBox.innerHTML = `<span class="caption">Consultando autenticidade...</span>`;
-
-    try {
-      const res = await DocumentosAPI.validarDocumento(code);
-      if (res && res.valido) {
-        resultBox.className = "validation-result valid";
-        resultBox.innerHTML = `
-          <strong>Documento autêntico</strong>
-          <p style="margin-top:6px;">
-            <strong>Tipo:</strong> ${escapeHtml(res.tipoNome || res.tipo || "-")}<br>
-            <strong>Titular:</strong> ${escapeHtml(res.titular || "-")} (${escapeHtml(res.matricula || "-")})<br>
-            <strong>Emissão:</strong> ${escapeHtml(formatApiDateTime(res.emitidoEm, true))} · <strong>Protocolo:</strong> ${escapeHtml(res.protocolo || "-")}
-          </p>
-        `;
-      } else {
-        resultBox.className = "validation-result invalid";
-        resultBox.innerHTML = `<strong>Código não localizado.</strong> Verifique se o código "${escapeHtml(code)}" foi digitado corretamente ou contate a secretaria.`;
-      }
-    } catch (erro) {
-      resultBox.className = "validation-result invalid";
-      resultBox.innerHTML = `<strong>Erro ao consultar:</strong> ${escapeHtml(erro.message)}`;
-    }
-  });
 }

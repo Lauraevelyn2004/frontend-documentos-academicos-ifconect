@@ -11,7 +11,22 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- TELA PÚBLICA DE VALIDAÇÃO (ABERTA AO ESCANEAR O QR CODE) -->
+  <!-- TELA NEUTRA DE REDIRECIONAMENTO SSO (ETAPA 2) -->
+  <section id="ssoLoadingScreen" class="auth-screen" aria-label="Conectando ao IFSISTEM">
+    <div class="auth-card verify-card sso-loading-card">
+      <div class="auth-brand" style="justify-content:center;">
+        <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-verify" />
+      </div>
+      <div class="sso-spinner" aria-hidden="true"></div>
+      <p id="ssoLoadingMessage" class="caption" role="status">Verificando sessão...</p>
+      <div id="ssoErrorActions" class="hidden" style="display:flex;flex-direction:column;gap:10px;width:100%;">
+        <button id="ssoRetryBtn" class="btn btn-primary btn-full" type="button">Tentar novamente</button>
+        <a href="https://ifsistem-portal.onrender.com" class="btn btn-secondary btn-full" style="text-decoration:none;">Voltar ao portal</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- TELA PÚBLICA DE VALIDAÇÃO (ABERTA AO ESCANEAR O QR CODE / ?validar=...) -->
   <section id="publicVerifyScreen" class="auth-screen hidden" aria-label="Validação pública de documento">
     <div class="auth-card verify-card">
       <div class="auth-brand">
@@ -19,94 +34,32 @@
       </div>
       <h1>Autenticação de documento</h1>
       <p class="caption">Conferência eletrônica via QR Code — IFSULDEMINAS Campus Machado</p>
-      <div id="publicVerifyContent" class="validation-result"></div>
-      <button id="goToLoginFromVerifyBtn" class="btn btn-primary btn-full" type="button">Ir para o login do portal</button>
-    </div>
-  </section>
 
-  <!-- TELA SEPARADA DE LOGIN (SOMENTE CPF E SENHA) -->
-  <section id="loginScreen" class="auth-screen" aria-label="Acesso ao IF Conect">
-    <div class="auth-layout">
-      <div class="auth-showcase">
-        <div class="brand">
-          <img src="imagem/logo.png" alt="IF Conect" class="brand-logo brand-logo-login" />
+      <form id="publicVerifyForm" class="login-verify-form" novalidate>
+        <div class="login-verify-row">
+          <input
+            id="publicVerifyCode"
+            type="text"
+            placeholder="CÓDIGO DE AUTENTICAÇÃO"
+            maxlength="16"
+            autocomplete="off"
+            aria-label="Código de autenticação do documento"
+            required
+          />
+          <button type="submit" class="btn btn-primary">Verificar</button>
         </div>
+      </form>
 
-        <div class="auth-copy">
-          <span class="banner-eyebrow">IFSULDEMINAS · CAMPUS MACHADO</span>
-          <h1>Solicitação de documentos acadêmicos</h1>
-        </div>
+      <div id="publicVerifyContent" class="validation-result hidden" role="status" aria-live="polite"></div>
 
-        <!-- Autenticação pública sem necessidade de login -->
-        <div class="login-verify-box">
-          <div class="login-verify-head">
-            <h3>Autenticar documento</h3>
-            <p class="caption">Não precisa de login. Digite o código impresso no rodapé da declaração.</p>
-          </div>
-
-          <div id="loginQrNotice" class="qr-notice hidden">
-            QR Code lido. Digite o código impresso no documento abaixo para confirmar a autenticidade.
-          </div>
-
-          <form id="loginVerifyForm" class="login-verify-form" novalidate>
-            <div class="login-verify-row">
-              <input
-                id="loginVerifyCode"
-                type="text"
-                placeholder="código de autenticação"
-                maxlength="12"
-                autocomplete="off"
-                aria-label="Código de autenticação do documento"
-                required
-              />
-              <button type="submit" class="btn btn-primary">Verificar</button>
-            </div>
-          </form>
-
-          <div id="loginVerifyResult" class="validation-result hidden" role="status" aria-live="polite"></div>
-        </div>
-      </div>
-
-      <div class="auth-card">
-        <div>
-          <h2>Entrar no sistema</h2>
-          <p class="caption">Acesse com seu CPF e senha institucional</p>
-        </div>
-
-        <form id="loginScreenForm" class="auth-form" novalidate>
-          <div class="form-group">
-            <label for="loginCpf">CPF</label>
-            <input
-              id="loginCpf"
-              type="text"
-              inputmode="numeric"
-              placeholder="000.000.000-00"
-              maxlength="14"
-              autocomplete="username"
-              required
-            />
-          </div>
-
-          <div class="form-group">
-            <label for="loginPassword">Senha</label>
-            <input
-              id="loginPassword"
-              type="password"
-              placeholder="Digite sua senha"
-              autocomplete="current-password"
-              required
-            />
-          </div>
-
-          <div id="loginErrorBox" class="validation-alert hidden" role="alert"></div>
-
-          <button class="btn btn-primary btn-full" type="submit">Entrar no sistema</button>
-        </form>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="goToPortalSystemBtn" class="btn btn-primary btn-full" type="button">Acessar o módulo</button>
+        <a href="https://ifsistem-portal.onrender.com" class="btn btn-secondary btn-full" style="text-decoration:none;">Voltar ao portal</a>
       </div>
     </div>
   </section>
 
-  <!-- TELA INTERMEDIÁRIA: ESCOLHA DE PERFIL (QUANDO O CPF TEM MAIS DE UM VÍNCULO) -->
+  <!-- TELA INTERMEDIÁRIA: ESCOLHA DE PERFIL (QUANDO O USUÁRIO TEM MAIS DE UM VÍNCULO) -->
   <section id="profileSelectScreen" class="auth-screen hidden" aria-label="Escolher perfil de acesso">
     <div class="auth-card profile-select-card">
       <div class="auth-brand">
@@ -114,12 +67,12 @@
       </div>
       <div>
         <h1 id="profileSelectGreeting">Escolha seu perfil de acesso</h1>
-        <p class="caption">Seu CPF possui mais de um vínculo ativo no IF Conect. Selecione como deseja entrar agora:</p>
+        <p class="caption">Seu cadastro possui mais de um vínculo ativo no IF Conect. Selecione como deseja entrar agora:</p>
       </div>
 
       <div id="profileOptionsList" class="profile-options-grid"></div>
 
-      <button id="backToLoginBtn" class="btn btn-secondary btn-full" type="button">Voltar para o login</button>
+      <button id="backToLoginBtn" class="btn btn-secondary btn-full" type="button">Sair da conta</button>
     </div>
   </section>
 
@@ -137,7 +90,13 @@
         </button>
       </div>
 
-      <div class="area-badge" id="areaBadge">ÁREA DO ESTUDANTE</div>
+      <!-- LINK OBRIGATÓRIO PADRÃO IFSISTEM (ETAPA 4) -->
+      <a href="https://ifsistem-portal.onrender.com" class="portal-back-link">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z"/></svg>
+        <span>Voltar ao portal</span>
+      </a>
+
+      <div class="area-badge" id="areaBadge">SOLICITAÇÃO DE DOCUMENTOS</div>
 
       <nav class="nav-list">
         <button class="nav-item active" type="button" data-view="inicio">
@@ -168,8 +127,8 @@
 
       <div class="sidebar-footer">
         <div class="support-box">
-          <span class="support-title">Precisa de ajuda?</span>
-          <button id="helpShortcutBtn" class="link-subtle" type="button">Abrir dúvidas ou contato da secretaria</button>
+          <span class="support-title">Solicitação de Documentos</span>
+          <button id="helpShortcutBtn" class="link-subtle" type="button">Central de dúvidas e contato</button>
         </div>
 
         <div class="user-card">
@@ -178,7 +137,7 @@
             <strong id="userName">Usuário</strong>
             <span id="userCode">000000</span>
           </div>
-          <button id="logoutBtn" class="logout-btn" type="button" title="Sair e voltar para o login">Sair</button>
+          <button id="logoutBtn" class="logout-btn" type="button" title="Sair da conta">Sair</button>
         </div>
       </div>
     </aside>
@@ -191,13 +150,13 @@
           </button>
           <div>
             <p class="topbar-section" id="topbarTitle">Início</p>
-            <span class="topbar-date" id="topbarDate">Quarta-feira, 25 de novembro de 2026</span>
+            <span class="topbar-date" id="topbarDate">Quinta-feira, 3 de dezembro de 2026</span>
           </div>
         </div>
 
         <div class="topbar-right">
           <button id="switchProfileBtn" class="btn btn-secondary hidden" type="button">Trocar perfil</button>
-          <button id="topLogoutBtn" class="btn btn-secondary" type="button">Trocar conta</button>
+          <button id="topLogoutBtn" class="btn btn-secondary" type="button">Sair da conta</button>
           <button id="quickRequestBtn" class="btn btn-primary" type="button">Nova solicitação</button>
         </div>
       </header>
@@ -207,7 +166,7 @@
         <section id="view-inicio" class="view active">
           <div class="welcome-banner">
             <div>
-              <span class="banner-eyebrow">2026 · NOVEMBRO · DOCUMENTOS ACADÊMICOS</span>
+              <span class="banner-eyebrow">IFSULDEMINAS · CAMPUS MACHADO · DOCUMENTOS ACADÊMICOS</span>
               <h1 id="welcomeHeading">Olá!</h1>
               <p>Solicite documentos oficiais com emissão imediata e QR Code válido, acompanhe o andamento em tempo real e receba avisos por e-mail sem precisar ir ao campus.</p>
             </div>
@@ -246,7 +205,7 @@
               <div class="card-header">
                 <div>
                   <h2>Calendário de prazos</h2>
-                  <p class="caption">Novembro de 2026 · Semestre 2026.2</p>
+                  <p class="caption">Semestre 2026.2</p>
                 </div>
               </div>
               <div class="calendar-weekdays">
@@ -322,17 +281,7 @@
               <div class="form-group">
                 <label for="docType">Tipo de documento</label>
                 <select id="docType" required>
-                  <option value="">Selecione um documento...</option>
-                  <option value="Declaração de Matrícula" data-mode="instant" data-days="0">Declaração de Matrícula (Emissão imediata)</option>
-                  <option value="Declaração de Duração e Integralização do Curso" data-mode="instant" data-days="0">Declaração de Duração e Integralização do Curso (Emissão imediata)</option>
-                  <option value="Atestado de Frequência" data-mode="instant" data-days="0">Atestado de Frequência (Emissão imediata)</option>
-                  <option value="Comprovante de Matrícula" data-mode="instant" data-days="0">Comprovante de Matrícula (Emissão imediata)</option>
-                  <option value="Comprovante de Situação do Aluno" data-mode="instant" data-days="0">Comprovante de Situação do Aluno (Emissão imediata)</option>
-                  <option value="Histórico Escolar para Simples Conferência" data-mode="instant" data-days="0">Histórico Escolar para Simples Conferência (Emissão imediata)</option>
-                  <option value="Declaração para Estágio" data-mode="manual" data-days="2">Declaração para Estágio (Secretaria · até 2 dias úteis)</option>
-                  <option value="Histórico Escolar Final" data-mode="manual" data-days="5">Histórico Escolar Final (Secretaria · até 5 dias úteis)</option>
-                  <option value="Ementa de Disciplinas" data-mode="manual" data-days="4">Ementa de Disciplinas (Secretaria · até 4 dias úteis)</option>
-                  <option value="Certificado / Diploma Digital" data-mode="manual" data-days="10">Certificado / Diploma Digital (Validação · até 10 dias úteis)</option>
+                  <option value="">Carregando documentos disponíveis...</option>
                 </select>
               </div>
 
@@ -340,10 +289,6 @@
                 <label for="docPurpose">Finalidade / Destinatário</label>
                 <select id="docPurpose" required>
                   <option value="">Selecione a finalidade...</option>
-                  <option value="Uso pessoal do estudante ou egresso">Uso pessoal do estudante ou egresso</option>
-                  <option value="Empresa de estágio ou trabalho">Apresentação em empresa de estágio ou trabalho</option>
-                  <option value="Outra instituição de ensino">Transferência ou ingresso em outra instituição de ensino</option>
-                  <option value="Órgão público ou assistência estudantil">Órgão público ou programa estudantil</option>
                 </select>
               </div>
 
@@ -559,7 +504,7 @@
 
       <footer class="app-footer">
         <span>IF Conect · IFSULDEMINAS Campus Machado</span>
-        <span>Registros acadêmicos atualizados hoje às 8h30</span>
+        <span>Sistema integrado ao IFSISTEM</span>
       </footer>
     </div>
   </div>
@@ -579,6 +524,31 @@
         <button id="printDocBtn" class="btn btn-primary" type="button">Imprimir / Salvar PDF</button>
         <button class="btn btn-secondary" type="button" data-close-modal="docModal">Fechar</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SOLICITAR CORREÇÃO (SUBSTITUI window.prompt) -->
+  <div id="correctionModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="correctionModalTitle">
+    <div class="modal-backdrop" data-close-modal="correctionModal"></div>
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-header">
+        <h2 id="correctionModalTitle">Solicitar correção</h2>
+        <button class="icon-btn" type="button" data-close-modal="correctionModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="correctionForm" class="modal-body" style="background:#fff;display:flex;flex-direction:column;gap:14px;">
+        <p class="caption">Informe o motivo da correção para o solicitante (<strong id="correctionOrderLabel"></strong>):</p>
+        <div class="form-group">
+          <label for="correctionReasonInput">Motivo</label>
+          <textarea id="correctionReasonInput" rows="3" maxlength="500" placeholder="Descreva o que precisa ser ajustado..." required></textarea>
+        </div>
+        <div id="correctionAlert" class="validation-alert hidden"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn-secondary" data-close-modal="correctionModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Confirmar envio</button>
+        </div>
+      </form>
     </div>
   </div>
 

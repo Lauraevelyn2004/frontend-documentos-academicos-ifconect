@@ -1750,3 +1750,53 @@ textarea:focus {
     flex-direction: column;
   }
 }
+
+/* =========================
+   PADRÃO IFSISTEM (PORTAL LINK & SPINNER)
+========================= */
+.portal-back-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  text-decoration: none;
+  font-family: var(--font-titulo);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.18s ease;
+}
+
+.portal-back-link:hover {
+  background-color: rgba(255, 255, 255, 0.22);
+}
+
+.sso-loading-card {
+  align-items: center;
+  text-align: center;
+  max-width: 420px;
+}
+
+.sso-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid var(--menta);
+  border-top-color: var(--verde-acao);
+  border-radius: 50%;
+  animation: ssoSpin 0.8s linear infinite;
+}
+
+@keyframes ssoSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.content {
+  max-width: 1040px;
+  width: 100%;
+  margin: 0 auto;
+}
