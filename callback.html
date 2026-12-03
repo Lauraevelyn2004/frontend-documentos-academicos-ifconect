@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IF Conect — Retorno do login</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: #f0fdf4;
+      color: #14532d;
+      font-family: Arial, sans-serif;
+    }
+    main {
+      width: 100%;
+      max-width: 460px;
+      padding: 32px;
+      border: 1px solid #bbf7d0;
+      border-radius: 16px;
+      background: white;
+      text-align: center;
+    }
+    p { line-height: 1.6; overflow-wrap: anywhere; }
+    button, a {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 44px;
+      padding: 12px 18px;
+      border-radius: 8px;
+    }
+    button {
+      border: 0;
+      background: #14532d;
+      color: white;
+      font: inherit;
+      cursor: pointer;
+    }
+    a { color: #14532d; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>IF Conect</h1>
+    <p id="mensagem" role="status">Concluindo seu acesso…</p>
+    <button id="tentar" type="button" hidden>Tentar novamente</button>
+    <br>
+    <a href="https://ifsistem-portal.onrender.com/">Voltar ao portal</a>
+  </main>
+
+  <script src="ifsistem-sso.js"></script>
+  <script src="config.js"></script>
+  <script>
+    const mensagem = document.getElementById("mensagem");
+    const tentar = document.getElementById("tentar");
+
+    const espera = setTimeout(() => {
+      mensagem.textContent = "Conectando ao IFSISTEM…";
+    }, 5000);
+
+    function mostrarErro(erro) {
+      clearTimeout(espera);
+      mensagem.textContent = erro?.message ||
+        "Não foi possível concluir o login. Tente novamente.";
+      tentar.hidden = false;
+    }
+
+    tentar.addEventListener("click", async () => {
+      tentar.disabled = true;
+      try {
+        await IfsistemSSO.login();
+      } catch (erro) {
+        mostrarErro(erro);
+      } finally {
+        tentar.disabled = false;
+      }
+    });
+
+    (async () => {
+      try {
+        await IfsistemSSO.handleCallback();
+
+        const salva = sessionStorage.getItem("ifconect_rota_apos_login");
+        sessionStorage.removeItem("ifconect_rota_apos_login");
+
+        const destino = new URL(
+          salva || window.IFCONECT_CONFIG.paginaInicial,
+          location.origin
+        );
+
+        if (destino.origin !== location.origin ||
+            destino.pathname === "/callback.html") {
+          throw new Error("A página de retorno configurada é inválida.");
+        }
+
+        clearTimeout(espera);
+        location.replace(destino.href);
+      } catch (erro) {
+        mostrarErro(erro);
+      }
+    })();
+  </script>
+</body>
+</html>
