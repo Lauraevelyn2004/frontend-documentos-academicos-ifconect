@@ -699,10 +699,13 @@ function bindForms() {
         observacoes: obsComEmail
       });
 
-      if (emailDigitado) {
-        const prof = currentProfile();
-        if (prof) prof.email = emailDigitado;
-        renderProfile();
+     if (emailDigitado) {
+        const autoEmailEl = document.getElementById("autoEmail");
+        if (autoEmailEl) {
+          autoEmailEl.textContent = emailDigitado;
+          autoEmailEl.classList.remove("hidden");
+        }
+        contactEmailInput?.classList.add("hidden");
       }
 
       const mapeada = mapSolicitacaoFromApi(criada);
