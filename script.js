@@ -976,14 +976,32 @@ function renderOrdersTable() {
     )
     .join("");
 
-  tbody.querySelectorAll("[data-select-order]").forEach((row) => {
-    row.addEventListener("click", (e) => {
-      if (e.target.closest("[data-open-doc]")) return;
-      state.selectedOrderId = row.dataset.selectOrder;
-      renderOrdersTable();
-      renderOrderDetail();
-    });
+tbody.querySelectorAll("[data-select-order]").forEach((row) => {
+  row.addEventListener("click", (e) => {
+    if (e.target.closest("[data-open-doc]")) return;
+
+    const clickedSteps = e.target.closest("button");
+
+    state.selectedOrderId = row.dataset.selectOrder;
+    renderOrdersTable();
+    renderOrderDetail();
+
+    if (clickedSteps) {
+      requestAnimationFrame(() => {
+        const card = document.getElementById("orderDetailCard");
+        const target = card?.querySelector(".timeline") || card;
+
+        if (!target) return;
+
+        target.style.scrollMarginTop = "120px";
+        target.scrollIntoView({
+          behavior: "smooth",
+          block: "start"
+        });
+      });
+    }
   });
+});
 
   tbody.querySelectorAll("[data-open-doc]").forEach((btn) => {
     btn.addEventListener("click", () => openDocumentModal(btn.dataset.openDoc));
