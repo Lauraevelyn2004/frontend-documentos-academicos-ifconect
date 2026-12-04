@@ -208,6 +208,31 @@ window.DocumentosAPI = (() => {
     });
   }
 
+  async function corrigirSolicitacao(protocolo, observacoes) {
+    const protocoloCodificado = protocoloNaUrl(protocolo);
+    const texto = String(observacoes ?? "").trim();
+
+    if (!texto) {
+      throw new Error("Descreva a correção realizada.");
+    }
+
+    if (texto.length > 1000) {
+      throw new Error(
+        "A correção pode ter até 1000 caracteres."
+      );
+    }
+
+    return requisitar(
+      `/solicitacoes/${protocoloCodificado}/corrigir`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          observacoes: texto
+        })
+      }
+    );
+  }
+
   function fila({
     status = "",
     page = 0,
@@ -289,6 +314,8 @@ window.DocumentosAPI = (() => {
     minhas: () => requisitar("/solicitacoes/minhas"),
 
     criarSolicitacao,
+
+    corrigirSolicitacao,
 
     detalhe: (protocolo) =>
       requisitar(

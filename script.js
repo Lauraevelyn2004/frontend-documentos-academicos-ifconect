@@ -503,7 +503,10 @@ function mapSolicitacaoFromApi(item) {
     authCode: item.codigoAutenticacao || item.codigoValidacao || "",
     priority: priorityMap[String(item.prioridade || "").toUpperCase()] || "Normal",
     mode: isInstant ? "instant" : "manual",
-    notes: item.observacoes || item.motivoCorrecao || "Sem observações adicionais."
+    rawStatus,
+    correctionReason: item.motivoCorrecao || "",
+    correctionNotes: item.observacoes || "",
+    notes: item.observacoes || "Sem observações adicionais."
   };
 }
 
@@ -1051,6 +1054,104 @@ function renderOrderDetail() {
 
     <p class="caption"><strong>Observação:</strong> ${escapeHtml(order.notes)}</p>
   `;
+  renderStudentCorrection(container, order);
+
+}
+
+
+function renderStudentCorrection(container, order) {
+  if (order.rawStatus !== "CORRECAO_SOLICITADA") return;
+
+  const section = document.createElement("section");
+  section.style.marginTop = "20px";
+  section.innerHTML = `
+    <h3>Correção solicitada pela secretaria</h3>
+    <p class="caption" style="white-space:pre-wrap;margin:10px 0;">${escapeHtml(order.correctionReason || "Motivo não informado. Entre em contato com a secretaria.")}</p>
+  `;
+  container.appendChild(section);
+
+  if (!state.activeProfile || isStaffRole(state.activeProfile.role)) return;
+
+  const form = document.createElement("form");
+  form.innerHTML = `
+    <p class="caption" style="margin-bottom:12px;">Atualize as observações abaixo. O reenvio mantém o mesmo protocolo e não altera automaticamente seus dados acadêmicos oficiais.</p>
+    <div class="form-group">
+      <label for="studentCorrectionNotes">Observações corrigidas</label>
+      <textarea id="studentCorrectionNotes" rows="5" maxlength="1000" required
+        aria-describedby="studentCorrectionHelp">${escapeHtml(order.correctionNotes)}</textarea>
+      <p id="studentCorrectionHelp" class="caption">Até 1000 caracteres. Nesta etapa, não é possível anexar arquivos.</p>
+    </div>
+    <p class="validation-alert hidden" role="alert" data-student-correction-error></p>
+    <p class="caption" role="status" aria-live="polite" data-student-correction-status></p>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Reenviar correção</button>
+    </div>
+  `;
+  section.appendChild(form);
+
+  let enviando = false;
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (enviando) return;
+
+    const input = form.querySelector("textarea");
+    const button = form.querySelector('button[type="submit"]');
+    const alertBox = form.querySelector("[data-student-correction-error]");
+    const statusBox = form.querySelector("[data-student-correction-status]");
+    const texto = input.value.trim();
+    alertBox.classList.add("hidden");
+
+    if (!texto || texto.length > 1000) {
+      alertBox.textContent = !texto
+        ? "Descreva a correção realizada."
+        : "A correção pode ter até 1000 caracteres.";
+      alertBox.classList.remove("hidden");
+      input.focus();
+      return;
+    }
+
+    enviando = true;
+    button.disabled = true;
+    input.readOnly = true;
+    button.textContent = "Enviando...";
+    statusBox.textContent = "Aguarde a confirmação do servidor.";
+    let confirmado = false;
+
+    try {
+      const resposta = await DocumentosAPI.corrigirSolicitacao(order.id, texto);
+      confirmado = true;
+      const atualizado = mapSolicitacaoFromApi(resposta);
+      state.requests = state.requests.map((pedido) =>
+        pedido.id === order.id ? atualizado : pedido
+      );
+      state.selectedOrderId = atualizado.id;
+      renderAll();
+      showToast("Correção recebida. Aguarde uma nova análise da secretaria.");
+      await refreshBackendData();
+    } catch (erro) {
+      if (confirmado) {
+        showToast("Correção recebida, mas a tela não pôde ser atualizada. Recarregue a página.");
+        statusBox.textContent = "Correção recebida. Recarregue a página para atualizar os dados.";
+        return;
+      }
+      if (erro?.status === 401) {
+        await redirectToSsoLogin();
+        return;
+      }
+      statusBox.textContent = "";
+      alertBox.textContent = erro?.status === 403
+        ? "Seu perfil não tem permissão para corrigir este pedido."
+        : erro?.message || "Não foi possível reenviar a correção.";
+      alertBox.classList.remove("hidden");
+    } finally {
+      if (!confirmado) {
+        enviando = false;
+        button.disabled = false;
+        input.readOnly = false;
+        button.textContent = "Reenviar correção";
+      }
+    }
+  });
 }
 
 function renderIssuedDocs() {
