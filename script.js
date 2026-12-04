@@ -412,11 +412,21 @@ async function refreshBackendData() {
       staff ? DocumentosAPI.indicadores().catch(() => null) : Promise.resolve(null)
     ]);
 
-    state.tiposDocumento = Array.isArray(tiposResp) ? tiposResp : tiposResp?.content || [];
-    const listaBruta = Array.isArray(pedidosResp) ? pedidosResp : pedidosResp?.content || [];
+    const extrairLista = (resp) => {
+      if (Array.isArray(resp)) return resp;
+      if (!resp || typeof resp !== "object") return [];
+      for (const chave of ["content", "itens", "items", "dados", "fila", "solicitacoes", "resultados"]) {
+        if (Array.isArray(resp[chave])) return resp[chave];
+      }
+      const primeiroArray = Object.values(resp).find(Array.isArray);
+      return primeiroArray || [];
+    };
+
+    state.tiposDocumento = extrairLista(tiposResp);
+    const listaBruta = extrairLista(pedidosResp);
     state.requests = listaBruta.map(mapSolicitacaoFromApi);
 
-    const listaNotif = Array.isArray(notifResp) ? notifResp : notifResp?.content || [];
+    const listaNotif = extrairLista(notifResp);
     state.notifications = listaNotif.map((n, i) => ({
       id: n.id || i + 1,
       title: n.mensagem || n.titulo || n.texto || "Atualização no sistema",
@@ -699,7 +709,7 @@ function bindForms() {
         observacoes: obsComEmail
       });
 
-     if (emailDigitado) {
+      if (emailDigitado) {
         const autoEmailEl = document.getElementById("autoEmail");
         if (autoEmailEl) {
           autoEmailEl.textContent = emailDigitado;
@@ -1431,10 +1441,10 @@ function formatDateLong(date) {
 
 function escapeHtml(str) {
   return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/&/g, "&")
+    .replace(/</g, "<")
+    .replace(/>/g, ">")
+    .replace(/"/g, """);
 }
 
 function showToast(msg) {
