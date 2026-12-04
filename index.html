@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
- <!-- TELA NEUTRA DE REDIRECIONAMENTO SSO (ETAPA 2) -->
+  <!-- TELA NEUTRA DE REDIRECIONAMENTO SSO (ETAPA 2) -->
   <section id="ssoLoadingScreen" class="auth-screen" aria-label="Conectando ao IFSISTEM">
     <div class="auth-card verify-card sso-loading-card">
       <div class="auth-brand" style="justify-content:center;">
@@ -123,21 +123,36 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span>Dúvidas frequentes</span>
         </button>
+
+        <!-- SEÇÃO ÁREA DA SECRETARIA (ETAPA 4.3 — SOMENTE SERVIDOR / ADMINISTRADOR) -->
+        <div id="secretariaAdminSection" class="sidebar-admin-group hidden">
+          <div class="area-badge" style="margin:14px 8px 6px;">ÁREA DA SECRETARIA</div>
+          <button class="nav-item" type="button" data-view="usuarios">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            <span>Usuários</span>
+          </button>
+        </div>
       </nav>
 
       <div class="sidebar-footer">
         <div class="support-box">
           <span class="support-title">Solicitação de Documentos</span>
+          <span class="support-desc">Emissão digital e acompanhamento de protocolos acadêmicos.</span>
           <button id="helpShortcutBtn" class="link-subtle" type="button">Central de dúvidas e contato</button>
         </div>
 
-        <div class="user-card">
-          <div class="user-avatar" id="userAvatar">US</div>
-          <div class="user-meta">
-            <strong id="userName">Usuário</strong>
-            <span id="userCode">000000</span>
+        <div class="user-card-block">
+          <div class="user-card">
+            <div class="user-avatar" id="userAvatar">US</div>
+            <div class="user-meta">
+              <strong id="userName">Usuário</strong>
+              <span id="userProfileLabel">Perfil</span>
+            </div>
           </div>
-          <button id="logoutBtn" class="logout-btn" type="button" title="Sair da conta">Sair</button>
+          <div class="sidebar-footer-actions">
+            <button id="changePasswordBtn" class="sidebar-footer-link" type="button">Trocar minha senha</button>
+            <button id="logoutBtn" class="sidebar-footer-link sidebar-footer-logout" type="button">Sair da conta</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -507,6 +522,70 @@
             </aside>
           </div>
         </section>
+
+        <!-- TELA 7: GESTÃO DE USUÁRIOS (ÁREA DA SECRETARIA — PADRÃO IFSISTEM) -->
+        <section id="view-usuarios" class="view">
+          <div class="ifsistem-hero">
+            <div class="ifsistem-hero-top">
+              <span class="ifsistem-hero-eyebrow" id="usersHeroDate">DEZEMBRO DE 2026</span>
+              <span class="ifsistem-hero-badge" id="usersHeroRoleBadge">Servidor</span>
+            </div>
+            <h1>Usuários do IFSISTEM</h1>
+            <p>Cadastros e permissões compartilhados com os outros módulos.</p>
+          </div>
+
+          <article class="card">
+            <div class="card-header">
+              <div>
+                <h2>Usuários</h2>
+                <p class="caption">Aluno se cadastra sozinho na tela do login único.</p>
+              </div>
+              <button id="newUserBtn" class="btn btn-primary" type="button">Cadastrar usuário</button>
+            </div>
+
+            <div class="users-filter-grid">
+              <div class="form-group">
+                <label for="searchUsers">Buscar nome ou CPF</label>
+                <input id="searchUsers" type="search" placeholder="" />
+              </div>
+              <div class="form-group">
+                <label for="filterUserPerfil">Perfil</label>
+                <select id="filterUserPerfil">
+                  <option value="">Todos</option>
+                  <option value="ALUNO">Aluno</option>
+                  <option value="PROFESSOR">Professor</option>
+                  <option value="SERVIDOR">Servidor</option>
+                  <option value="ADMINISTRADOR">Administrador</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="filterUserStatus">Situação</label>
+                <select id="filterUserStatus">
+                  <option value="">Todas</option>
+                  <option value="ATIVO">Ativo</option>
+                  <option value="INATIVO">Inativo</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>NOME</th>
+                    <th>CONTATO</th>
+                    <th>PERFIL</th>
+                    <th>SITUAÇÃO</th>
+                    <th>AÇÕES</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <tr><td colspan="5" class="caption">Carregando usuários...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
       </main>
 
       <footer class="app-footer">
@@ -551,9 +630,129 @@
           <textarea id="correctionReasonInput" rows="3" maxlength="500" placeholder="Descreva o que precisa ser ajustado..." required></textarea>
         </div>
         <div id="correctionAlert" class="validation-alert hidden"></div>
-        <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
           <button type="button" class="btn btn-secondary" data-close-modal="correctionModal">Cancelar</button>
           <button type="submit" class="btn btn-primary">Confirmar envio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CADASTRAR / EDITAR USUÁRIO (API DO AUTH) -->
+  <div id="userFormModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="userFormModalTitle">
+    <div class="modal-backdrop" data-close-modal="userFormModal"></div>
+    <div class="modal-box" style="max-width:480px;">
+      <div class="modal-header">
+        <h2 id="userFormModalTitle">Cadastrar usuário</h2>
+        <button class="icon-btn" type="button" data-close-modal="userFormModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="userForm" class="modal-body" style="background:#fff;display:flex;flex-direction:column;gap:14px;" novalidate>
+        <input type="hidden" id="editUserId" />
+        <div class="form-group">
+          <label for="userFormNome">Nome completo</label>
+          <input id="userFormNome" type="text" required placeholder="Nome completo do usuário" />
+        </div>
+        <div class="form-group" id="userFormCpfGroup">
+          <label for="userFormCpf">CPF (somente números)</label>
+          <input id="userFormCpf" type="text" maxlength="14" required placeholder="000.000.000-00" />
+        </div>
+        <div class="form-group">
+          <label for="userFormPerfil">Perfil de acesso</label>
+          <select id="userFormPerfil" required>
+            <option value="ALUNO">Aluno</option>
+            <option value="PROFESSOR">Professor</option>
+            <option value="SERVIDOR">Servidor</option>
+            <option value="ADMINISTRADOR">Administrador</option>
+          </select>
+        </div>
+        <div class="form-group" id="userFormSenhaGroup">
+          <label for="userFormSenha">Senha inicial</label>
+          <input id="userFormSenha" type="password" minlength="6" placeholder="Mínimo de 6 caracteres" />
+        </div>
+        <div id="userFormAlert" class="validation-alert hidden" role="alert"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" data-close-modal="userFormModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="userFormSubmitBtn">Salvar usuário</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: REDEFINIR SENHA DE USUÁRIO (ADMIN / SECRETARIA) -->
+  <div id="resetUserPassModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resetUserPassTitle">
+    <div class="modal-backdrop" data-close-modal="resetUserPassModal"></div>
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="resetUserPassTitle">Redefinir senha</h2>
+        <button class="icon-btn" type="button" data-close-modal="resetUserPassModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="resetUserPassForm" class="modal-body" style="background:#fff;display:flex;flex-direction:column;gap:14px;" novalidate>
+        <p class="caption">Defina uma nova senha para <strong id="resetUserPassLabel"></strong>:</p>
+        <div class="form-group">
+          <label for="resetUserPassInput">Nova senha</label>
+          <input id="resetUserPassInput" type="password" minlength="6" required placeholder="Mínimo de 6 caracteres" />
+        </div>
+        <div id="resetUserPassAlert" class="validation-alert hidden" role="alert"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" data-close-modal="resetUserPassModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Redefinir senha</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRMAÇÃO DE INATIVAÇÃO/EXCLUSÃO (SUBSTITUI window.confirm) -->
+  <div id="confirmUserActionModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmUserActionTitle">
+    <div class="modal-backdrop" data-close-modal="confirmUserActionModal"></div>
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="confirmUserActionTitle">Confirmar alteração de status</h2>
+        <button class="icon-btn" type="button" data-close-modal="confirmUserActionModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="background:#fff;display:flex;flex-direction:column;gap:14px;">
+        <p id="confirmUserActionText" class="caption"></p>
+        <div id="confirmUserActionAlert" class="validation-alert hidden" role="alert"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" data-close-modal="confirmUserActionModal">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="confirmUserActionBtn">Confirmar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TROCAR MINHA SENHA (PUT /me/senha NO AUTH — ETAPA 4.4) -->
+  <div id="changePasswordModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="changePasswordTitle">
+    <div class="modal-backdrop" data-close-modal="changePasswordModal"></div>
+    <div class="modal-box" style="max-width:440px;">
+      <div class="modal-header">
+        <h2 id="changePasswordTitle">Trocar minha senha</h2>
+        <button class="icon-btn" type="button" data-close-modal="changePasswordModal" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="changePasswordForm" class="modal-body" style="background:#fff;display:flex;flex-direction:column;gap:14px;" novalidate>
+        <div class="form-group">
+          <label for="currentPasswordInput">Senha atual</label>
+          <input id="currentPasswordInput" type="password" required autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label for="newPasswordInput">Nova senha</label>
+          <input id="newPasswordInput" type="password" minlength="6" required autocomplete="new-password" placeholder="Mínimo de 6 caracteres" />
+        </div>
+        <div class="form-group">
+          <label for="confirmNewPasswordInput">Confirmar nova senha</label>
+          <input id="confirmNewPasswordInput" type="password" minlength="6" required autocomplete="new-password" />
+        </div>
+        <div id="changePasswordAlert" class="validation-alert hidden" role="alert"></div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary" data-close-modal="changePasswordModal">Cancelar</button>
+          <button type="submit" class="btn btn-primary" id="changePasswordSubmitBtn">Salvar nova senha</button>
         </div>
       </form>
     </div>

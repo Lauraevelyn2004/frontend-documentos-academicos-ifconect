@@ -32,6 +32,13 @@ window.DocumentosAPI = (() => {
     return base.replace(/\/+$/, "");
   }
 
+  function obterAuthBase() {
+    const base =
+      window.IFCONECT_CONFIG?.authUrl?.trim() ||
+      "https://ifsistem-auth.onrender.com";
+    return base.replace(/\/+$/, "");
+  }
+
   function criarErro(mensagem, status) {
     const erro = new Error(mensagem);
     erro.status = status;
@@ -59,12 +66,12 @@ window.DocumentosAPI = (() => {
     return "";
   }
 
-  async function requisitar(
-    caminho,
+  async function requisitarUrl(
+    url,
     opcoes = {},
-    autenticada = true
+    autenticada = true,
+    tratar400Senha = false
   ) {
-    const url = obterBase() + caminho;
     const headers = new Headers(opcoes.headers);
 
     headers.set("Accept", "application/json");
@@ -94,7 +101,7 @@ window.DocumentosAPI = (() => {
 
       if (erro instanceof TypeError) {
         throw new Error(
-          "Não foi possível conectar à API. Verifique se o back-end está ligado, se o endereço está correto e se o CORS permite este front."
+          "Não foi possível conectar à API. Verifique se o servidor está ligado e se o CORS permite este front."
         );
       }
 
@@ -116,7 +123,9 @@ window.DocumentosAPI = (() => {
     if (!resposta.ok) {
       let mensagem = mensagemDaAPI(dados);
 
-      if (resposta.status === 401) {
+      if (resposta.status === 400 && tratar400Senha) {
+        mensagem ||= "Senha atual incorreta ou nova senha inválida.";
+      } else if (resposta.status === 401) {
         mensagem =
           "Sua sessão não foi aceita. Entre novamente pelo IFSISTEM.";
       } else if (resposta.status === 403) {
@@ -136,11 +145,19 @@ window.DocumentosAPI = (() => {
 
     if (!jsonValido || typeof dados === "string") {
       throw new Error(
-        "A API retornou um conteúdo inesperado. Confira o endereço do back-end."
+        "A API retornou um conteúdo inesperado."
       );
     }
 
     return dados;
+  }
+
+  function requisitar(caminho, opcoes = {}, autenticada = true) {
+    return requisitarUrl(obterBase() + caminho, opcoes, autenticada);
+  }
+
+  function requisitarAuth(caminho, opcoes = {}, tratar400Senha = false) {
+    return requisitarUrl(obterAuthBase() + caminho, opcoes, true, tratar400Senha);
   }
 
   function protocoloNaUrl(protocolo) {
@@ -304,61 +321,92 @@ window.DocumentosAPI = (() => {
     );
   }
 
+  /* =========================
+     API DO AUTH (IFSISTEM)
+  ========================= */
+  function trocarMinhaSenha(senhaAtual, novaSenha) {
+    return requisitarAuth(
+      "/me/senha",
+      {
+        method: "PUT",
+        body: JSON.stringify({ senhaAtual, novaSenha })
+      },
+      true
+    );
+  }
+
+  function listarUsuarios({ q = "", perfil = "", status = "" } = {}) {
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (perfil) params.set("perfil", perfil);
+    if (status) params.set("status", status);
+    const qs = params.toString();
+    return requisitarAuth(`/usuarios${qs ? `?${qs}` : ""}`);
+  }
+
+  function criarUsuario(dados) {
+    return requisitarAuth("/usuarios", {
+      method: "POST",
+      body: JSON.stringify(dados)
+    });
+  }
+
+  function atualizarUsuario(id, dados) {
+    return requisitarAuth(`/usuarios/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: JSON.stringify(dados)
+    });
+  }
+
+  function redefinirSenhaUsuario(id, novaSenha) {
+    return requisitarAuth(`/usuarios/${encodeURIComponent(id)}/senha`, {
+      method: "PUT",
+      body: JSON.stringify({ novaSenha })
+    });
+  }
+
+  function alterarStatusUsuario(id, ativo) {
+    return requisitarAuth(`/usuarios/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: ativo ? "ATIVO" : "INATIVO", ativo })
+    });
+  }
+
   return Object.freeze({
     finalidades: FINALIDADES,
 
     eu: () => requisitar("/me"),
-
     tipos: () => requisitar("/tipos-documento"),
-
     minhas: () => requisitar("/solicitacoes/minhas"),
-
     criarSolicitacao,
-
     corrigirSolicitacao,
-
     detalhe: (protocolo) =>
-      requisitar(
-        `/solicitacoes/${protocoloNaUrl(protocolo)}`
-      ),
-
+      requisitar(`/solicitacoes/${protocoloNaUrl(protocolo)}`),
     documento: (protocolo) =>
-      requisitar(
-        `/solicitacoes/${protocoloNaUrl(protocolo)}/documento`
-      ),
-
+      requisitar(`/solicitacoes/${protocoloNaUrl(protocolo)}/documento`),
     fila,
     iniciarAnalise,
     pedirCorrecao,
     emitir,
-
-    indicadores: () =>
-      requisitar("/atendimento/indicadores"),
-
+    indicadores: () => requisitar("/atendimento/indicadores"),
     obterRegistro: (cpf) =>
-      requisitar(
-        `/atendimento/registros-academicos/${cpfNaUrl(cpf)}`
-      ),
-
+      requisitar(`/atendimento/registros-academicos/${cpfNaUrl(cpf)}`),
     salvarRegistro: (cpf, dados) =>
-      requisitar(
-        `/atendimento/registros-academicos/${cpfNaUrl(cpf)}`,
-        {
-          method: "PUT",
-          body: JSON.stringify(dados)
-        }
-      ),
-
-    notificacoes: () =>
-      requisitar("/notificacoes"),
-
-    marcarNotificacoesComoLidas: () =>
-      requisitar("/notificacoes/ler-todas", {
-        method: "PATCH"
+      requisitar(`/atendimento/registros-academicos/${cpfNaUrl(cpf)}`, {
+        method: "PUT",
+        body: JSON.stringify(dados)
       }),
-
+    notificacoes: () => requisitar("/notificacoes"),
+    marcarNotificacoesComoLidas: () =>
+      requisitar("/notificacoes/ler-todas", { method: "PATCH" }),
     validarDocumento,
+    health: () => requisitar("/health", {}, false),
 
-    health: () => requisitar("/health", {}, false)
+    trocarMinhaSenha,
+    listarUsuarios,
+    criarUsuario,
+    atualizarUsuario,
+    redefinirSenhaUsuario,
+    alterarStatusUsuario
   });
 })();
