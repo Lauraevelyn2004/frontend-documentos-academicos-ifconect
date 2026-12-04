@@ -896,22 +896,22 @@ async function loadUsers() {
     const perfil = document.getElementById("filterUserPerfil")?.value || "";
     const status = document.getElementById("filterUserStatus")?.value || "";
     const resp = await DocumentosAPI.listarUsuarios({ perfil, status });
-    const lista = Array.isArray(resp)
+        const lista = Array.isArray(resp)
       ? resp
-      : Array.isArray(resp?.content)
-      ? resp.content
-      : [];
+      : resp?.conteudo || resp?.content || resp?.usuarios || resp?.itens || [];
 
     state.users = lista.map((u) => {
       const ativo =
         u.ativo !== undefined
           ? Boolean(u.ativo)
           : String(u.status || "ATIVO").toUpperCase() === "ATIVO";
-      return {
+     return {
         id: u.id,
         nome: u.nome || "-",
         cpf: formatCpf(u.cpf),
         rawCpf: String(u.cpf || "").replace(/\D/g, ""),
+        email: u.email || "",
+        codigo: u.matricula || "",
         perfil: String(u.perfil || "ALUNO").toUpperCase(),
         ativo
       };
@@ -957,8 +957,8 @@ function renderUsersTable() {
     .map(
       (u) => `
       <tr>
-        <td><strong>${escapeHtml(u.nome)}</strong></td>
-        <td>${escapeHtml(u.cpf)}</td>
+        <td><strong>${escapeHtml(u.nome)}</strong><div class="caption">${escapeHtml(u.codigo)}</div></td>
+        <td>${escapeHtml(u.email || u.cpf)}</td>
         <td><span class="status-badge status-info">${escapeHtml(formatPerfilDisplay(u.perfil))}</span></td>
         <td><span class="status-badge ${u.ativo ? "status-sucesso" : "status-erro"}">${u.ativo ? "Ativo" : "Inativo"}</span></td>
         <td>
