@@ -666,8 +666,27 @@
             <option value="SERVIDOR">Servidor</option>
             <option value="ADMINISTRADOR">Administrador</option>
           </select>
-        </div>
+        </div><div class="form-group" id="userFormMatriculaGroup">
+  <label for="userFormMatricula" id="userFormMatriculaLabel">
+    Matrícula
+  </label>
+  <input
+    id="userFormMatricula"
+    type="text"
+    inputmode="numeric"
+    minlength="4"
+    maxlength="20"
+    pattern="[0-9]{4,20}"
+    placeholder="Informe de 4 a 20 dígitos"
+    aria-describedby="userFormMatriculaHelp"
+  />
+  <p id="userFormMatriculaHelp" class="caption">
+    Informe somente números, sem pontos, espaços ou traços.
+  </p>
+</div>
+
         <div class="form-group" id="userFormSenhaGroup">
+        
           <label for="userFormSenha">Senha inicial</label>
           <input id="userFormSenha" type="password" minlength="6" placeholder="Mínimo de 6 caracteres" />
         </div>

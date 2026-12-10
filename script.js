@@ -310,7 +310,7 @@ function mapMeToAccount(me, ssoUser) {
     rawProfiles = [
       {
         perfil: me.perfil || ssoUser.perfil || "ALUNO",
-        matricula: me.matricula || me.siape || me.registro || ssoUser.cpf || "-",
+        matricula: me.matricula || me.siape || me.registro || ssoUser.matricula || "-",
         curso: me.curso || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Registro Acadêmico / Secretaria" : "Curso Regular"),
         periodo: me.periodo || (isStaffRole(normalizeRole(me.perfil || ssoUser.perfil)) ? "Servidor" : "Ativo"),
         turno: me.turno || "Integral",
@@ -785,57 +785,96 @@ function bindUsersManagement() {
   document.getElementById("filterUserStatus")?.addEventListener("change", loadUsers);
 
   document.getElementById("userForm")?.addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const id = document.getElementById("editUserId").value.trim();
-    const nome = document.getElementById("userFormNome").value.trim();
-    const cpfDigits = document.getElementById("userFormCpf").value.replace(/\D/g, "");
-    const perfil = document.getElementById("userFormPerfil").value;
-    const senha = document.getElementById("userFormSenha").value;
-    const alertBox = document.getElementById("userFormAlert");
-    const submitBtn = document.getElementById("userFormSubmitBtn");
+  e.preventDefault();
 
-    alertBox.classList.add("hidden");
+  const id = document.getElementById("editUserId").value.trim();
+  const nome = document.getElementById("userFormNome").value.trim();
+  const cpfDigits = document.getElementById("userFormCpf").value.replace(/\D/g, "");
+  const perfil = document.getElementById("userFormPerfil").value;
+  const senha = document.getElementById("userFormSenha").value;
+  const matriculaInput = document.getElementById("userFormMatricula");
+  const matricula = matriculaInput.value.trim();
 
-    if (!nome) {
-      alertBox.textContent = "Informe o nome completo do usuário.";
-      alertBox.classList.remove("hidden");
+  const alertBox = document.getElementById("userFormAlert");
+  const submitBtn = document.getElementById("userFormSubmitBtn");
+
+  const usaSiape = perfil === "PROFESSOR" || perfil === "SERVIDOR";
+  const rotuloRegistro = usaSiape ? "SIAPE" : "matrícula";
+  const registroObrigatorio = usaSiape || perfil === "ALUNO";
+
+  alertBox.classList.add("hidden");
+
+  if (!nome) {
+    alertBox.textContent = "Informe o nome completo do usuário.";
+    alertBox.classList.remove("hidden");
+    return;
+  }
+
+  if (!id && cpfDigits.length !== 11) {
+    alertBox.textContent = "Informe um CPF válido com 11 números.";
+    alertBox.classList.remove("hidden");
+    return;
+  }
+
+  if (registroObrigatorio && !matricula) {
+    alertBox.textContent = `Informe ${usaSiape ? "o" : "a"} ${rotuloRegistro}.`;
+    alertBox.classList.remove("hidden");
+    matriculaInput.focus();
+    return;
+  }
+
+  if (matricula && !/^[0-9]{4,20}$/.test(matricula)) {
+    alertBox.textContent =
+      `O campo ${rotuloRegistro} deve conter de 4 a 20 números, ` +
+      "sem pontos, espaços ou traços.";
+    alertBox.classList.remove("hidden");
+    matriculaInput.focus();
+    return;
+  }
+
+  if (!id && (!senha || senha.length < 6)) {
+    alertBox.textContent = "Informe uma senha inicial com pelo menos 6 caracteres.";
+    alertBox.classList.remove("hidden");
+    return;
+  }
+
+  if (submitBtn) submitBtn.disabled = true;
+
+  try {
+    if (id) {
+      await DocumentosAPI.atualizarUsuario(id, {
+        nome,
+        perfil,
+        matricula
+      });
+
+      showToast("Usuário atualizado com sucesso.");
+    } else {
+      await DocumentosAPI.criarUsuario({
+        nome,
+        cpf: cpfDigits,
+        perfil,
+        senha,
+        matricula
+      });
+
+      showToast("Usuário cadastrado com sucesso.");
+    }
+
+    closeModal("userFormModal");
+    await loadUsers();
+  } catch (erro) {
+    if (erro?.status === 401) {
+      await redirectToSsoLogin();
       return;
     }
 
-    if (!id && cpfDigits.length !== 11) {
-      alertBox.textContent = "Informe um CPF válido com 11 números.";
-      alertBox.classList.remove("hidden");
-      return;
-    }
-
-    if (!id && (!senha || senha.length < 6)) {
-      alertBox.textContent = "Informe uma senha inicial com pelo menos 6 caracteres.";
-      alertBox.classList.remove("hidden");
-      return;
-    }
-
-    if (submitBtn) submitBtn.disabled = true;
-    try {
-      if (id) {
-        await DocumentosAPI.atualizarUsuario(id, { nome, perfil });
-        showToast("Usuário atualizado com sucesso.");
-      } else {
-        await DocumentosAPI.criarUsuario({ nome, cpf: cpfDigits, perfil, senha });
-        showToast("Usuário cadastrado com sucesso.");
-      }
-      closeModal("userFormModal");
-      await loadUsers();
-    } catch (erro) {
-      if (erro?.status === 401) {
-        await redirectToSsoLogin();
-        return;
-      }
-      alertBox.textContent = erro?.message || "Não foi possível salvar o usuário.";
-      alertBox.classList.remove("hidden");
-    } finally {
-      if (submitBtn) submitBtn.disabled = false;
-    }
-  });
+    alertBox.textContent = erro?.message || "Não foi possível salvar o usuário.";
+    alertBox.classList.remove("hidden");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+});
 
   document.getElementById("resetUserPassForm")?.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1011,16 +1050,46 @@ function renderUsersTable() {
 function openUserFormModal(user = null) {
   document.getElementById("userFormAlert")?.classList.add("hidden");
   document.getElementById("editUserId").value = user ? user.id : "";
+
   document.getElementById("userFormModalTitle").textContent = user
     ? "Editar usuário"
     : "Cadastrar usuário";
+
   document.getElementById("userFormNome").value = user ? user.nome : "";
   document.getElementById("userFormCpf").value = user ? user.cpf : "";
-  document.getElementById("userFormPerfil").value = user ? user.perfil : "ALUNO";
   document.getElementById("userFormSenha").value = "";
 
-  document.getElementById("userFormCpfGroup").classList.toggle("hidden", Boolean(user));
-  document.getElementById("userFormSenhaGroup").classList.toggle("hidden", Boolean(user));
+  const perfilSelect = document.getElementById("userFormPerfil");
+  const matriculaInput = document.getElementById("userFormMatricula");
+  const matriculaLabel = document.getElementById("userFormMatriculaLabel");
+
+  perfilSelect.value = user ? user.perfil : "ALUNO";
+  matriculaInput.value = user
+    ? (user.codigo || user.matricula || "")
+    : "";
+
+  function atualizarRotuloMatricula() {
+    const perfil = perfilSelect.value;
+    const usaSiape = perfil === "PROFESSOR" || perfil === "SERVIDOR";
+
+    matriculaLabel.textContent = usaSiape ? "SIAPE" : "Matrícula";
+
+    matriculaInput.placeholder = usaSiape
+      ? "Informe o SIAPE, de 4 a 20 dígitos"
+      : "Informe a matrícula, de 4 a 20 dígitos";
+
+    matriculaInput.required = usaSiape || perfil === "ALUNO";
+  }
+
+  perfilSelect.onchange = atualizarRotuloMatricula;
+  atualizarRotuloMatricula();
+
+  document.getElementById("userFormCpfGroup")
+    .classList.toggle("hidden", Boolean(user));
+
+  document.getElementById("userFormSenhaGroup")
+    .classList.toggle("hidden", Boolean(user));
+
   document.getElementById("userFormModal")?.classList.remove("hidden");
 }
 

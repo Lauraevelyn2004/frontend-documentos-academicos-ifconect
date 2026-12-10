@@ -7,7 +7,7 @@
  *   await IfsistemSSO.handleCallback();     // na redirectUri: troca o codigo pelo token
  *   await IfsistemSSO.getToken();           // renova sozinho; null se nao ha sessao
  *   await IfsistemSSO.fetch('/api/...');    // fetch com Authorization: Bearer
- *   IfsistemSSO.usuario();                  // { id, cpf, nome, perfil } ou null
+ *   IfsistemSSO.usuario();                  // { id, cpf, nome, perfil, matricula } ou null
  *   await IfsistemSSO.logout();             // encerra no sistema e no servidor de login
  */
 const IfsistemSSO = (() => {
@@ -131,7 +131,7 @@ const IfsistemSSO = (() => {
         const t = ler('tokens');
         if (!t) return null;
         const c = claims(t.access);
-        return { id: c.sub, cpf: c.cpf, nome: c.nome, perfil: c.perfil };
+        return { id: c.sub, cpf: c.cpf, nome: c.nome, perfil: c.perfil, matricula: c.matricula };
     }
 
     async function logout() {
